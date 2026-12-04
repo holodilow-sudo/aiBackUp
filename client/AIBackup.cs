@@ -939,7 +939,7 @@ public static class Program {
                     try{MainForm.FollowStartupPath();}catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}
                 }
                 var main=new MainForm(s,args.Contains("--tray"));
-                if(args.Length>=2&&args[0]=="--after-update")main.Shown+=(sender,ev)=>ClientUpdate.Started(args[1]);
+                if(args.Length>=2&&args[0]=="--after-update")main.Shown+=(sender,ev)=>main.ConfirmUpdateStart(args[1]);
                 Application.Run(main);return 0;
             }
             catch(Exception e){MessageBox.Show(e.ToString(),DisplayName+" — ошибка запуска");return 1;}

@@ -50,7 +50,7 @@ public sealed partial class MainForm {
         if(!ready)((ActionTile)backup).HoverWhileDisabled(false);
         clientRecovery.Enabled=ready;
         speedButton.Enabled=ready&&Connected;
-        if(tray!=null){var tip=Program.DisplayName+" · "+(Connected?"✓ Хранилище доступно":"Связь не подтверждена")+" · "+currentState;
+        if(tray!=null){var tip=Program.DisplayName+" "+ClientUpdate.Installed.ToString(3)+" · "+(Connected?"✓ Хранилище доступно":"Связь не подтверждена")+" · "+currentState;
             tray.Text=tip.Substring(0,Math.Min(63,tip.Length));}
     }
     async void ChooseRecovery(){

@@ -16,7 +16,7 @@ using System.Windows.Forms;
 
 namespace AIBackup {
 internal static class ClientUpdate {
-    internal const string VersionText="7.1.0.0";
+    internal const string VersionText="7.1.1.0";
     internal const string Repository="holodilow-sudo/aiBackUp";
     internal const string AssetName="AiBackUp-Windows-x64.exe";
     const string Api="https://api.github.com/repos/"+Repository+"/releases/latest";
@@ -175,14 +175,15 @@ internal static class ClientUpdate {
             MessageBox.Show("Не удалось установить обновление.\n"+e.Message,Program.DisplayName);return 1;
         }finally{Remove(incoming);}
     }
-    internal static void Started(string id){
-        Guid nonce;if(!Guid.TryParseExact(id,"N",out nonce))return;
+    internal static bool Started(string id){
+        Guid nonce;if(!Guid.TryParseExact(id,"N",out nonce))return false;
         try{using(var booted=EventWaitHandle.OpenExisting(Signal(id)+"-started"))booted.Set();}
-        catch(WaitHandleCannotBeOpenedException){return;}
+        catch(WaitHandleCannotBeOpenedException){return false;}
         string staged=Pending(Application.ExecutablePath,id);
         Task.Run(()=>{
             for(int i=0;i<30&&File.Exists(staged);i++){Thread.Sleep(400);Remove(staged);}
         });
+        return true;
     }
 }
 }

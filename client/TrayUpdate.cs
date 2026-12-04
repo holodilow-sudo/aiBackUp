@@ -9,6 +9,10 @@ public sealed partial class MainForm {
     DateTime nextUpdateCheck=DateTime.UtcNow.AddSeconds(12);
     Version notified;
     bool checkingRelease,offeringUpdate;
+    internal void ConfirmUpdateStart(string id){
+        if(ClientUpdate.Started(id))
+            tray.ShowBalloonTip(7000,Program.DisplayName,"Обновление установлено. Версия "+ClientUpdate.Installed.ToString(3)+".",ToolTipIcon.Info);
+    }
     void CheckUpdateTimer(){
         if(!exit&&!checkingRelease&&!offeringUpdate&&DateTime.UtcNow>=nextUpdateCheck)CheckRelease(false);
     }

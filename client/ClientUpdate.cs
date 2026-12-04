@@ -16,7 +16,7 @@ using System.Windows.Forms;
 
 namespace AIBackup {
 internal static class ClientUpdate {
-    internal const string VersionText="7.1.4.0";
+    internal const string VersionText="7.1.5.0";
     internal const string Repository="holodilow-sudo/aiBackUp";
     internal const string AssetName="AiBackUp-Windows-x64.exe";
     const string Api="https://api.github.com/repos/"+Repository+"/releases/latest";
@@ -125,13 +125,31 @@ internal static class ClientUpdate {
     static Process Launch(string exe,string args){
         return Process.Start(new ProcessStartInfo(exe,args){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(exe)});
     }
+    const int InvalidTarget=2,NewerOnDisk=3;
+    static int CheckTarget(string path){
+        var old=AssemblyName.GetAssemblyName(path);
+        if(old.Name!="AIBackup.Client")return InvalidTarget;
+        // A deployment may have replaced the file while the previous client was running.
+        return old.Version>Installed?NewerOnDisk:0;
+    }
+    static string PreparationError(int code){
+        if(code==NewerOnDisk)return "На диске уже установлена более новая версия. Завершите Ai BackUp через трей и откройте его снова.";
+        if(code==InvalidTarget)return "Не удалось определить EXE запущенного клиента. Откройте Ai BackUp из папки установки.";
+        if((code&unchecked((int)0xffff0000))==unchecked((int)0x80070000))
+            return "Не удалось подготовить обновление. "+new System.ComponentModel.Win32Exception(code&0xffff).Message;
+        return "Модуль обновления завершился до замены EXE (код "+code+").";
+    }
     internal static void HandOff(string id,bool hidden){
         string staged=Pending(Application.ExecutablePath,id);
         try{
             using(var ready=new EventWaitHandle(false,EventResetMode.ManualReset,Signal(id)))
             using(var parent=Process.GetCurrentProcess())
             using(var helper=Launch(staged,"--apply-update "+parent.Id+" "+id+(hidden?" --tray":""))){
-                if(!ready.WaitOne(12000))throw new IOException("Не удалось подготовить замену EXE. Клиент продолжает работу.");
+                var elapsed=Stopwatch.StartNew();
+                while(!ready.WaitOne(100)){
+                    if(helper.HasExited)throw new IOException(PreparationError(helper.ExitCode));
+                    if(elapsed.ElapsedMilliseconds>=30000)throw new IOException("Истекло время подготовки обновления. Клиент продолжает работу.");
+                }
             }
         }catch{Remove(staged);throw;}
     }
@@ -140,20 +158,23 @@ internal static class ClientUpdate {
         if(args.Length<3||!Int32.TryParse(args[1],out pid)||!Guid.TryParseExact(args[2],"N",out nonce))return 2;
         string id=nonce.ToString("N"),staged=Application.ExecutablePath,target=null,prior=staged+".previous",incoming=staged+".new";
         string mode=args.Contains("--tray")?" --tray":"";
-        bool parentExited=false,replaced=false,started=false;
+        bool readySent=false,parentExited=false,replaced=false,started=false;
         try{
             using(var parent=Process.GetProcessById(pid)){
                 target=parent.MainModule.FileName;
                 if(!String.Equals(staged,Pending(target,id),StringComparison.OrdinalIgnoreCase))return 2;
-                var old=AssemblyName.GetAssemblyName(target);
-                if(old.Name!="AIBackup.Client"||old.Version>=Installed)return 2;
+                int status=CheckTarget(target);
+                if(status!=0)return status;
                 using(var ready=EventWaitHandle.OpenExisting(Signal(id))){
                     File.Copy(staged,incoming,false);
-                    ready.Set();
+                    ready.Set();readySent=true;
                     if(!parent.WaitForExit(30000))throw new IOException("Предыдущая версия продолжает работу.");
                     parentExited=true;
                 }
             }
+            int current=CheckTarget(target);
+            if(current==InvalidTarget)target=null;
+            if(current!=0)throw new IOException(PreparationError(current));
             File.Replace(incoming,target,prior,true);replaced=true;
             using(var booted=new EventWaitHandle(false,EventResetMode.ManualReset,Signal(id)+"-started"))
             using(var child=Launch(target,"--after-update "+id+mode)){
@@ -168,9 +189,10 @@ internal static class ClientUpdate {
             }
             Remove(prior);return 0;
         }catch(Exception e){
+            if(!readySent)return e.HResult;
             try{
                 if(replaced&&!started&&File.Exists(prior))File.Replace(prior,target,null,true);
-                if(parentExited)using(Launch(target,mode.Trim())){}
+                if(parentExited&&target!=null)using(Launch(target,mode.Trim())){}
             }catch(Exception recovery){MessageBox.Show(recovery.Message,Program.DisplayName+" — возврат версии");}
             MessageBox.Show("Не удалось установить обновление.\n"+e.Message,Program.DisplayName);return 1;
         }finally{Remove(incoming);}

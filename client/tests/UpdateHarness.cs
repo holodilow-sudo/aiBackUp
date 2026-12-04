@@ -24,6 +24,13 @@ static class Program {
             string id=Guid.NewGuid().ToString("N");
             string stage=Path.Combine(dir,".aibackup-update-"+id+".exe");
             using(var src=File.OpenRead(args[1]))ClientUpdate.CopyVerified(src,stage,package);
+            if(args.Length==3){
+                // Simulate deployment replacing the EXE while its old process is in the tray.
+                var replacement=Path.Combine(dir,"deployed.exe");
+                File.Copy(args[2],replacement);
+                File.AppendAllText(replacement,"local build");
+                File.Replace(replacement,Application.ExecutablePath,null,true);
+            }
             ClientUpdate.HandOff(id,true);
             return 0;
         }catch(Exception e){File.WriteAllText(Path.Combine(dir,"error.txt"),e.ToString());return 2;}

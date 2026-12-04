@@ -16,7 +16,7 @@ using System.Windows.Forms;
 
 namespace AIBackup {
 internal static class ClientUpdate {
-    internal const string VersionText="7.1.6.0";
+    internal const string VersionText="7.1.7.0";
     internal const string Repository="holodilow-sudo/aiBackUp";
     internal const string AssetName="AiBackUp-Windows-x64.exe";
     const string Api="https://api.github.com/repos/"+Repository+"/releases/latest";
@@ -62,6 +62,7 @@ internal static class ClientUpdate {
             if(!trusted||uri.Scheme!="https"||!uri.IsDefaultPort||uri.UserInfo.Length!=0)
                 throw new InvalidDataException("GitHub вернул неожиданный адрес загрузки.");
             var request=(HttpWebRequest)WebRequest.Create(uri);
+            if(!asset)request.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
             request.UserAgent="AiBackUp/"+VersionText;request.Accept=asset?"application/octet-stream":"application/vnd.github+json";
             request.Timeout=request.ReadWriteTimeout=20000;request.AllowAutoRedirect=false;
             var response=(HttpWebResponse)request.GetResponse();

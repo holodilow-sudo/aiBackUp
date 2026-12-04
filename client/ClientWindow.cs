@@ -50,10 +50,7 @@ public sealed partial class MainForm {
         if(!ready)((ActionTile)backup).HoverWhileDisabled(false);
         clientRecovery.Enabled=ready;
         speedButton.Enabled=ready&&Connected;
-        if(tray!=null){var tip=Program.DisplayName+" "+ClientUpdate.Installed.ToString(3)+" · "+(Connected?"✓ Хранилище доступно":"Связь не подтверждена")+" · "+currentState;
-            if(offered!=null&&!busy)tip=Program.DisplayName+" "+ClientUpdate.Installed.ToString(3)+" · Доступна версия "+offered.Label;
-            var text=tip.Substring(0,Math.Min(63,tip.Length));
-            if(tray.Text!=text)tray.Text=text;}
+        RefreshTrayText();
     }
     async void ChooseRecovery(){
         if(busy||selectingSources)return;
@@ -372,7 +369,7 @@ public sealed partial class MainForm {
         menu.Items.Add("Журнал копирования…",null,(a,b)=>ShowRestoreJournal(this,true));
         var trayTheme=menu.Items.Add("Сменить тему",null,(a,b)=>ChangeTheme(!Slate.Dark));
         updateItem=menu.Items.Add("Обновление",null,(a,b)=>CheckRelease(true));
-        tray.MouseMove+=(a,b)=>{if(offered!=null&&DateTime.UtcNow>=nextHintOnHover&&!menu.Visible)ShowUpdateHint();};
+        tray.MouseMove+=(a,b)=>{if(!menu.Visible)OnTrayHover();};
         var exitItem=menu.Items.Add("Выход",null,(a,b)=>{if(busy)return;exit=true;Close();});
         menu.Opening+=(s,e)=>{
             CloseUpdateHint();

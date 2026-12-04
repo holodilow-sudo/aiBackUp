@@ -9,15 +9,40 @@ public sealed partial class MainForm {
     DateTime nextUpdateCheck=DateTime.UtcNow.AddSeconds(12);
     Version notified;
     TrayUpdateHint updateHint;
-    DateTime nextHintOnHover;
     bool checkingRelease,offeringUpdate;
+    DateTime nextHintOnHover,nextHoverCheck;
+
+    void RefreshTrayText(){
+        if(tray==null)return;
+        // The clickable update hint owns hover while an update is available.
+        var text="";
+        if(offered==null||busy){
+            var status=Program.DisplayName+" "+ClientUpdate.Installed.ToString(3)+" · "+
+                (Connected?"✓ Хранилище доступно":"Связь не подтверждена")+" · "+currentState;
+            text=status.Substring(0,Math.Min(63,status.Length));
+        }
+        if(tray.Text!=text)tray.Text=text;
+    }
+    void OnTrayHover(){
+        if(exit||busy||selectingSources||offeringUpdate||checkingRelease||OwnedForms.Length!=0)return;
+        var now=DateTime.UtcNow;
+        if(now>=nextHoverCheck){CheckRelease(false,true);return;}
+        if(now>=nextHintOnHover)ShowUpdateHint();
+    }
+    void UpdateOffer(ClientUpdate.Package latest){
+        var next=latest!=null&&latest.Version>ClientUpdate.Installed?latest:null;
+        if(offered!=null&&(next==null||offered.Version!=next.Version))CloseUpdateHint();
+        offered=next;
+        if(next==null)notified=null;
+        RefreshTrayText();
+    }
     void CloseUpdateHint(){
         if(updateHint!=null)updateHint.Close();
     }
     void ShowUpdateHint(){
-        if(offered==null||exit||offeringUpdate||busy||selectingSources||OwnedForms.Length!=0||updateHint!=null||
+        if(offered==null||exit||checkingRelease||offeringUpdate||busy||selectingSources||OwnedForms.Length!=0||updateHint!=null||
             (tray.ContextMenuStrip!=null&&tray.ContextMenuStrip.Visible))return;
-        var hint=new TrayUpdateHint(offered.Label,()=>OfferUpdate(Screen.FromPoint(Cursor.Position)));
+        var hint=new TrayUpdateHint(offered.Label,()=>CheckRelease(true));
         updateHint=hint;
         hint.FormClosed+=(s,e)=>{updateHint=null;nextHintOnHover=DateTime.UtcNow.AddSeconds(3);};
         hint.Present(TrayUpdateHint.IconBounds(tray));
@@ -36,24 +61,32 @@ public sealed partial class MainForm {
         updateItem.Text=checkingRelease?"Проверяем обновление…":offered==null?"Обновление":"Обновить до "+offered.Label+"…";
         updateItem.Enabled=!checkingRelease&&!offeringUpdate&&!busy&&!selectingSources&&OwnedForms.Length==0;
     }
-    async void CheckRelease(bool manual){
+    async void CheckRelease(bool manual,bool hover=false){
         if(checkingRelease||offeringUpdate||exit)return;
         var screen=Screen.FromPoint(Cursor.Position);
-        checkingRelease=true;RefreshUpdateItem();
-        nextUpdateCheck=DateTime.UtcNow.AddHours(6);
+        checkingRelease=true;CloseUpdateHint();RefreshUpdateItem();
+        nextHoverCheck=DateTime.UtcNow.AddMinutes(5);
         try{
             var latest=await Task.Run(()=>ClientUpdate.Check());
             if(IsDisposed||exit)return;
-            offered=latest!=null&&latest.Version>ClientUpdate.Installed?latest:null;
+            UpdateOffer(latest);
+            nextUpdateCheck=offered==null?DateTime.UtcNow.AddHours(6):DateTime.UtcNow.AddMinutes(10);
             if(offered!=null){
                 if(manual)OfferUpdate(screen);
-                else if(notified!=offered.Version)ShowUpdateHint();
             }else if(manual)MessageBox.Show(this,latest==null?"В GitHub пока нет опубликованных релизов.":"Установлена актуальная версия "+ClientUpdate.Installed.ToString(3)+".","Обновление");
         }catch(Exception ex){
             if(IsDisposed||exit)return;
+            UpdateOffer(null);
             nextUpdateCheck=DateTime.UtcNow.AddHours(1);
             if(manual)MessageBox.Show(this,ex.Message,"Обновление");
-        }finally{checkingRelease=false;if(!IsDisposed&&!exit)RefreshUpdateItem();}
+        }finally{
+            checkingRelease=false;
+            if(!IsDisposed&&!exit){
+                RefreshUpdateItem();
+                if(!manual&&offered!=null&&(notified!=offered.Version||
+                    hover&&TrayUpdateHint.IconBounds(tray).Contains(Cursor.Position)))ShowUpdateHint();
+            }
+        }
     }
     async void OfferUpdate(Screen screen){
         var package=offered;

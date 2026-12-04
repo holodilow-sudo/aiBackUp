@@ -1,0 +1,6 @@
+/Ai BackUp.exe
+/AiBackUp-Windows-x64.exe
+/AIBackup-Client-Windows-x64.zip
+/client/AIBackup.Client.exe
+__pycache__/
+*.pyc

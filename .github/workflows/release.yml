@@ -1,0 +1,33 @@
+name: Windows release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Build and verify tag
+        shell: pwsh
+        run: |
+          & ./client/Build.ps1
+          $version = [Reflection.AssemblyName]::GetAssemblyName((Resolve-Path 'Ai BackUp.exe').Path).Version
+          if ($version.Revision -ne 0 -or "v$($version.ToString(3))" -cne $env:GITHUB_REF_NAME) { throw 'Tag and Windows client version differ' }
+          Copy-Item -LiteralPath 'Ai BackUp.exe' -Destination 'AiBackUp-Windows-x64.exe'
+      - name: Test backup, restore and update
+        shell: pwsh
+        run: |
+          & ./client/tests/Test-Update.ps1
+          $dest = Join-Path $env:RUNNER_TEMP 'ai-backup-self-test'
+          & './Ai BackUp.exe' --self-test $dest | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw (Get-Content -Raw (Join-Path $dest 'self-test-result.txt')) }
+      - name: Publish stable release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          'Клиент Ai BackUp для Windows x64. Для запуска скачайте EXE, для установки с ярлыком распакуйте ZIP и запустите Install.cmd.' | Set-Content -Encoding utf8 -LiteralPath release-notes.txt
+          gh release create $env:GITHUB_REF_NAME AiBackUp-Windows-x64.exe AIBackup-Client-Windows-x64.zip --verify-tag --title "Ai BackUp $env:GITHUB_REF_NAME" --notes-file release-notes.txt --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub release failed' }

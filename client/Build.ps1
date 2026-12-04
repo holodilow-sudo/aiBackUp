@@ -34,7 +34,7 @@ function Publish-Artifact([string]$source,[string]$destination){
 
 Push-Location $PSScriptRoot
 try{
-    $sources+=@('BackupSkips.cs','ClientUpdate.cs','TrayUpdate.cs')
+    $sources+=@('BackupSkips.cs','ClientUpdate.cs','TrayUpdate.cs','TrayUpdateHint.cs')
     $moduleDir=Join-Path $PSScriptRoot 'Discovery'
     $runtime=Join-Path $stage 'Discovery.zip'
     $moduleFiles=[ordered]@{}

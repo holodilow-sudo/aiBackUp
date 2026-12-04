@@ -8,12 +8,28 @@ public sealed partial class MainForm {
     ClientUpdate.Package offered;
     DateTime nextUpdateCheck=DateTime.UtcNow.AddSeconds(12);
     Version notified;
+    TrayUpdateHint updateHint;
+    DateTime nextHintOnHover;
     bool checkingRelease,offeringUpdate;
+    void CloseUpdateHint(){
+        if(updateHint!=null)updateHint.Close();
+    }
+    void ShowUpdateHint(){
+        if(offered==null||exit||offeringUpdate||busy||selectingSources||OwnedForms.Length!=0||updateHint!=null||
+            (tray.ContextMenuStrip!=null&&tray.ContextMenuStrip.Visible))return;
+        var hint=new TrayUpdateHint(offered.Label,OfferUpdate);
+        updateHint=hint;
+        hint.FormClosed+=(s,e)=>{updateHint=null;nextHintOnHover=DateTime.UtcNow.AddSeconds(3);};
+        hint.Present(TrayUpdateHint.IconBounds(tray));
+        notified=offered.Version;
+    }
     internal void ConfirmUpdateStart(string id){
         if(ClientUpdate.Started(id))
             tray.ShowBalloonTip(7000,Program.DisplayName,"Обновление установлено. Версия "+ClientUpdate.Installed.ToString(3)+".",ToolTipIcon.Info);
     }
     void CheckUpdateTimer(){
+        if(busy||selectingSources||OwnedForms.Length!=0)CloseUpdateHint();
+        else if(offered!=null&&notified!=offered.Version)ShowUpdateHint();
         if(!exit&&!checkingRelease&&!offeringUpdate&&DateTime.UtcNow>=nextUpdateCheck)CheckRelease(false);
     }
     void RefreshUpdateItem(){
@@ -30,11 +46,7 @@ public sealed partial class MainForm {
             offered=latest!=null&&latest.Version>ClientUpdate.Installed?latest:null;
             if(offered!=null){
                 if(manual)OfferUpdate();
-                else if(notified!=offered.Version){
-                    notified=offered.Version;
-                    tray.ShowBalloonTip(10000,Program.DisplayName+" · новая версия "+offered.Label,
-                        "Нажмите, чтобы установить обновление.",ToolTipIcon.Info);
-                }
+                else if(notified!=offered.Version)ShowUpdateHint();
             }else if(manual)MessageBox.Show(this,latest==null?"В GitHub пока нет опубликованных релизов.":"Установлена актуальная версия "+ClientUpdate.Installed.ToString(3)+".","Обновление");
         }catch(Exception ex){
             if(IsDisposed||exit)return;
@@ -45,6 +57,7 @@ public sealed partial class MainForm {
     async void OfferUpdate(){
         var package=offered;
         if(package==null||offeringUpdate||busy||selectingSources||OwnedForms.Length!=0||exit)return;
+        CloseUpdateHint();
         offeringUpdate=true;SetBusy(true);RefreshUpdateItem();
         try{
             using(var dialog=new ClientDialog{

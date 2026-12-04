@@ -51,7 +51,9 @@ public sealed partial class MainForm {
         clientRecovery.Enabled=ready;
         speedButton.Enabled=ready&&Connected;
         if(tray!=null){var tip=Program.DisplayName+" "+ClientUpdate.Installed.ToString(3)+" · "+(Connected?"✓ Хранилище доступно":"Связь не подтверждена")+" · "+currentState;
-            tray.Text=tip.Substring(0,Math.Min(63,tip.Length));}
+            if(offered!=null&&!busy)tip=Program.DisplayName+" "+ClientUpdate.Installed.ToString(3)+" · Доступна версия "+offered.Label;
+            var text=tip.Substring(0,Math.Min(63,tip.Length));
+            if(tray.Text!=text)tray.Text=text;}
     }
     async void ChooseRecovery(){
         if(busy||selectingSources)return;
@@ -370,9 +372,10 @@ public sealed partial class MainForm {
         menu.Items.Add("Журнал копирования…",null,(a,b)=>ShowRestoreJournal(this,true));
         var trayTheme=menu.Items.Add("Сменить тему",null,(a,b)=>ChangeTheme(!Slate.Dark));
         updateItem=menu.Items.Add("Обновление",null,(a,b)=>CheckRelease(true));
-        tray.BalloonTipClicked+=(a,b)=>OfferUpdate();
+        tray.MouseMove+=(a,b)=>{if(offered!=null&&DateTime.UtcNow>=nextHintOnHover&&!menu.Visible)ShowUpdateHint();};
         var exitItem=menu.Items.Add("Выход",null,(a,b)=>{if(busy)return;exit=true;Close();});
         menu.Opening+=(s,e)=>{
+            CloseUpdateHint();
             bool ready=!busy&&!selectingSources&&OwnedForms.Length==0;
             sourcesItem.Enabled=exitItem.Enabled=ready;
             trayTheme.Enabled=OwnedForms.Length==0;
@@ -381,7 +384,7 @@ public sealed partial class MainForm {
         };
         tray.ContextMenuStrip=menu;tray.DoubleClick+=(a,b)=>ShowMain();
         tray.Visible=!previewMode;
-        Disposed+=(s,e)=>menu.Dispose();
+        Disposed+=(s,e)=>{CloseUpdateHint();menu.Dispose();};
         FormClosing+=(a,b)=>{if(!exit && b.CloseReason==CloseReason.UserClosing){b.Cancel=true;Hide();}else{timer.Stop();tray.Dispose();}};
         RenderLocal();
         Shown+=(a,b)=>{if(previewMode)return;if(hidden)Hide();UpdateDetail();Tick();};

@@ -25,7 +25,14 @@ class Sidebar:
         self.home=home
         path=snap.profile/'.codex-global-state.json'
         self.saved=json.loads(snap.check(path).read_bytes()) if path in snap.entries else {}
-        self.excluded_chats=set() if include_incomplete else {s['ChatId'] for s in snap.manifest.get('Skipped') or [] if s.get('ChatId')}
+        attachments={tid:{Path(clean(p)) for p in c.get('Attachments',[])} for tid,c in snap.chats.items()}
+        self.excluded_chats=set()
+        if not include_incomplete:
+            for issue in snap.manifest.get('Skipped') or []:
+                tid=issue.get('ChatId')
+                if tid and (not issue.get('Path') or Path(clean(issue['Path'])) not in attachments.get(tid,())
+                            or snap.chats[tid].get('MissingRollout') or snap.chats[tid]['MetadataOnly']):
+                    self.excluded_chats.add(tid)
         self.chats={k:dict(v) for k,v in snap.chats.items() if k not in self.excluded_chats}
         self.projects=dict(snap.projects)
         self.front={}

@@ -324,7 +324,7 @@ def apply(snap,req,report):
                 records.merge(report)
                 records.register_legacy(headers)
             files.materialize(report)
-            files.require_complete()
+            omissions=files.restore_omissions()
             report('Сохраняем изменения в профиле')
             new_global=merge_global(previous['.codex-global-state.json'],chats,projects,ids,files,sidebar,db if desktop else None)
             old_index=previous['session_index.jsonl'] or b''
@@ -368,7 +368,7 @@ def apply(snap,req,report):
                 live_sha=history_sum([actual],[history.checksum(ids[tid])] if history else [])
                 db.execute('INSERT OR REPLACE INTO restored_chats VALUES(?,?,?,?)',(tid,ids[tid],source_sums[tid],live_sha))
             db.execute('INSERT INTO completed VALUES (?)',(nonce,))
-            result={'Folder':str(workspace),'Chats':len(chats),'Projects':len(projects),'Missing':len(files.missing),'Ids':ids,
+            result={'Folder':str(workspace),'Chats':len(chats),'Projects':len(projects),'Missing':len(files.missing),'MissingAttachments':omissions,'Ids':ids,
                     'VerifiedFiles':files.verified_files,'EmbeddedImages':len(files.embedded),
                     'MetadataOnly':sum(c['MetadataOnly'] for c in chats.values())}
             if whole:

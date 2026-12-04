@@ -13,7 +13,7 @@ public sealed partial class MainForm {
         public int MetadataOnly,EmbeddedImages;
         public int? CheckedChats;
         public int Duplicates,Skipped;
-        public string[] DecisionsLog;
+        public string[] DecisionsLog,MissingAttachments;
         public string Source,OpenInCodex;
         internal static string JournalFolder {get{return Path.Combine(Settings.Home,"restore-log");}}
         internal void Save(){
@@ -31,6 +31,10 @@ public sealed partial class MainForm {
             if(VerifiedFiles.HasValue)lines.Add("Файлов, проверенных по SHA-256: "+VerifiedFiles);
             if(CheckedChats.HasValue)lines.Add("Чатов проверено: "+CheckedChats+"   Дубликатов создано: "+Duplicates+"   Пропущено: "+Skipped);
             if(DecisionsLog!=null)lines.AddRange(DecisionsLog);
+            if(MissingAttachments!=null&&MissingAttachments.Length>0){
+                lines.Add("Вложения, отсутствующие в копии:");
+                lines.AddRange(MissingAttachments);
+            }
             if(EmbeddedImages>0)lines.Add("Изображений из сохранённой истории: "+EmbeddedImages);
             if(MetadataOnly>0)lines.Add("Чатов только с метаданными: "+MetadataOnly);
             if(!String.IsNullOrEmpty(Folder))lines.Add("Восстановлено в: "+Folder);

@@ -21,7 +21,10 @@ class Files:
         self.workspace=workspace
         self.wanted=set()
         self.missing=set()
-        self.attachments=set()
+        self.attachment_owners={}
+        self.attachments=self.attachment_owners.keys()
+        self.required_roots={Path(clean(p)) for project in projects.values() for p in project['Roots']}
+        self.required_roots.update(Path(clean(c['CurrentCwd'])) for c in selected.values() if c.get('CurrentCwd'))
         self.attachment_moves={tid:{Path(clean(old)):new for old,new in c.get('AttachmentMoves',{}).items()}
                                for tid,c in selected.items()}
         self.embedded={}
@@ -42,7 +45,12 @@ class Files:
                 if audit:self.missing.add(Path(clean(c['MissingRollout'])))
                 else:raise ValueError('Недоступен файл истории «'+c['Title']+'»: '+c['MissingRollout'])
             if not c['MetadataOnly']:
-                self.attachments.update(Path(clean(p)) for p in c.get('Attachments',[]))
+                for value in c.get('Attachments',[]):
+                    attachment=Path(clean(value))
+                    self.attachment_owners.setdefault(attachment,[]).append(c['Title'])
+                    stored=snap.saved(attachment)
+                    if stored in snap.entries and not stored.is_file():
+                        self.missing.add(attachment)
                 current=c.get('CurrentCwd')
                 if current in c['Paths']:
                     stored=snap.saved(current)
@@ -70,11 +78,14 @@ class Files:
         self.embedded=recover_images(self.snap,self.workspace,chats,self.missing-project_roots)
         self.missing.difference_update(self.embedded)
         self.verified_files+=len(self.embedded)
-        self.require_complete()
 
-    def require_complete(self):
-        if self.missing:
-            raise ValueError('В копии отсутствуют необходимые файлы или папки. Восстановление отменено.\n'+self.missing_paths())
+    def restore_omissions(self):
+        required=(self.missing-self.attachment_owners.keys()) | (self.missing & self.required_roots)
+        if required:
+            raise ValueError('В копии отсутствуют необходимые файлы или папки. Восстановление отменено.\n' +
+                             '\n'.join(str(p) for p in sorted(required)))
+        return ['«'+title+'» · '+str(path) for path in sorted(self.missing)
+                for title in self.attachment_owners[path]]
 
     def missing_paths(self):
         return '\n'.join(('Вложение: ' if p in self.attachments else '')+str(p) for p in sorted(self.missing))
@@ -105,6 +116,7 @@ class Files:
     def saved_reference(self,path,tid):
         if not os.path.isabs(path):return None
         path=self.attachment_moves.get(tid,{}).get(Path(clean(path)),path)
+        if Path(clean(path)) in self.missing:return None
         if self.snap.saved(path) or Path(clean(path)) in self.embedded:
             self.want(path,required=False)
             return self.mapped(path)
@@ -182,7 +194,8 @@ class Files:
         plan=[]
         for src,entry in snap.entries.items():
             dst=destination(src)
-            if dst:plan.append((src,entry,dst))
+            if dst and snap.original(src) not in self.embedded:
+                plan.append((src,entry,dst))
         total=sum(entry['Bytes'] for src,entry,dst in plan)
         written=verified=done=0
         def publish(phase):
@@ -192,7 +205,14 @@ class Files:
         publish(phase)
         for src,entry,dst in plan:
             dst.parent.mkdir(parents=True,exist_ok=True)
-            with src.open('rb') as source,dst.open('wb') as output:
+            try:
+                source=src.open('rb')
+            except FileNotFoundError:
+                original=snap.original(src)
+                if original not in self.attachment_owners:raise
+                self.missing.add(original)
+                continue
+            with source,dst.open('wb') as output:
                 while chunk:=source.read(1024*1024):
                     output.write(chunk)
                     written+=len(chunk)
@@ -203,6 +223,7 @@ class Files:
                     checksum.update(chunk)
                     verified+=len(chunk)
                     publish(phase)
+            self.missing.discard(snap.original(src))
             if checksum.hexdigest()!=entry['Sha256']:raise ValueError('Ошибка проверки файла проекта: '+dst.name)
             done+=1
             self.verified_files+=1

@@ -15,7 +15,7 @@ public sealed partial class MainForm {
         public override string ToString(){return Title+" — "+(!HasHistory?"в копии только метаданные":Match?"история подтверждена по SHA-256":Unreadable?"местная история не читается":"контрольные суммы SHA-256 различаются");}
     }
     sealed class RestoreDecision {public string Token {get;set;} public bool Duplicate {get;set;}}
-    sealed class ImportResult {public string Folder {get;set;} public int Chats {get;set;} public int Projects {get;set;} public int MetadataOnly {get;set;} public int Missing {get;set;} public int? VerifiedFiles {get;set;} public int EmbeddedImages {get;set;}
+    sealed class ImportResult {public string Folder {get;set;} public int Chats {get;set;} public int Projects {get;set;} public int MetadataOnly {get;set;} public int Missing {get;set;} public string[] MissingAttachments {get;set;} public int? VerifiedFiles {get;set;} public int EmbeddedImages {get;set;}
         public RestoreConflict[] Conflicts {get;set;} public int Duplicates {get;set;} public int Skipped {get;set;} public int CheckedChats {get;set;} public string[] DecisionsLog {get;set;}}
 
     static string RestoreParent(string home,string storage){
@@ -82,6 +82,16 @@ public sealed partial class MainForm {
         }
     }
 
+    static void RecordRestoreResult(RestoreEntry entry,ImportResult result){
+        entry.Chats=result.Chats;entry.Projects=result.Projects;entry.Folder=result.Folder;entry.MetadataOnly=result.MetadataOnly;
+        entry.CheckedChats=result.CheckedChats;entry.Duplicates=result.Duplicates;entry.Skipped=result.Skipped;entry.DecisionsLog=result.DecisionsLog;
+        entry.VerifiedFiles=result.VerifiedFiles;
+        entry.EmbeddedImages=result.EmbeddedImages;
+        entry.MissingAttachments=result.MissingAttachments;
+        if(result.Skipped>0&&result.Chats==0){entry.Status="Пропущено по выбору пользователя";return;}
+        entry.Status=result.MetadataOnly>0||result.Missing>0?"Восстановлено с замечаниями":result.Duplicates>0?"Восстановлено с дубликатами":"Восстановлено";
+    }
+
     async Task RestoreIntoCodex(Settings source,PointInfo point,string kind,RestoreItems items,RestoreEntry entry,string location){
         cancelRestoreWait=false;
         try{
@@ -101,19 +111,20 @@ public sealed partial class MainForm {
             if(!ChooseRestoreDuplicates(this,result.Conflicts,decisions)){CompleteRestore("Восстановление отменено");return;}
             if(await Task.Run(()=>Engine.CodexRunning()))throw new IOException("Codex открыт. Закройте его и повторите восстановление.");
         }
-        entry.Chats=result.Chats;entry.Projects=result.Projects;entry.Folder=result.Folder;entry.MetadataOnly=result.MetadataOnly;
-        entry.CheckedChats=result.CheckedChats;entry.Duplicates=result.Duplicates;entry.Skipped=result.Skipped;entry.DecisionsLog=result.DecisionsLog;
-        entry.VerifiedFiles=result.VerifiedFiles;
-        entry.EmbeddedImages=result.EmbeddedImages;
-        if(result.Skipped>0&&result.Chats==0){entry.Status="Пропущено по выбору пользователя";CompleteRestore(entry.Status);return;}
-        entry.Status=result.MetadataOnly>0?"Восстановлено с замечаниями":result.Duplicates>0?"Восстановлено с дубликатами":"Восстановлено";
+        RecordRestoreResult(entry,result);
+        if(result.Skipped>0&&result.Chats==0){CompleteRestore(entry.Status);return;}
         string status=String.Format("Восстановлено в Codex · чатов: {0}, дубликатов: {1}, пропущено: {2}",result.Chats,result.Duplicates,result.Skipped);
-        if(result.MetadataOnly==0&&result.Missing==0){
+        if(result.MetadataOnly==0){
             completedRestoreHint=result.Duplicates>0?"Дубликаты отмечены в списке чатов Codex.":!String.IsNullOrEmpty(location)?location:"Откройте список чатов в Codex.";
             entry.OpenInCodex=completedRestoreHint;
         }
         string detail=completedRestoreHint??"Подробности в журнале восстановления.";
-        if(result.Missing>0){entry.Status="Прежнее восстановление с пропусками";entry.Problem="В предыдущей версии не были сохранены сведения об отдельных путях. Пропусков: "+result.Missing;((ActionTile)clientRecovery).Message="Пропусков: "+result.Missing+" · см. журнал";}
+        if(result.Missing>0){
+            var note="Пропущено вложений: "+result.Missing;
+            if(entry.MissingAttachments==null)entry.Problem=note;
+            ((ActionTile)clientRecovery).Message=note+" · см. журнал";
+            detail+=" "+note+".";status+=" · "+note;
+        }
         if(result.MetadataOnly>0){var note="Чатов без сохранённой переписки: "+result.MetadataOnly;detail+=". "+note;((ActionTile)clientRecovery).Message=note;}
         dashboardHints.SetToolTip(clientRecovery,detail);
         CompleteRestore(status);

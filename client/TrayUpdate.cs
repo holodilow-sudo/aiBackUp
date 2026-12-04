@@ -17,7 +17,7 @@ public sealed partial class MainForm {
     void ShowUpdateHint(){
         if(offered==null||exit||offeringUpdate||busy||selectingSources||OwnedForms.Length!=0||updateHint!=null||
             (tray.ContextMenuStrip!=null&&tray.ContextMenuStrip.Visible))return;
-        var hint=new TrayUpdateHint(offered.Label,OfferUpdate);
+        var hint=new TrayUpdateHint(offered.Label,()=>OfferUpdate(Screen.FromPoint(Cursor.Position)));
         updateHint=hint;
         hint.FormClosed+=(s,e)=>{updateHint=null;nextHintOnHover=DateTime.UtcNow.AddSeconds(3);};
         hint.Present(TrayUpdateHint.IconBounds(tray));
@@ -38,6 +38,7 @@ public sealed partial class MainForm {
     }
     async void CheckRelease(bool manual){
         if(checkingRelease||offeringUpdate||exit)return;
+        var screen=Screen.FromPoint(Cursor.Position);
         checkingRelease=true;RefreshUpdateItem();
         nextUpdateCheck=DateTime.UtcNow.AddHours(6);
         try{
@@ -45,7 +46,7 @@ public sealed partial class MainForm {
             if(IsDisposed||exit)return;
             offered=latest!=null&&latest.Version>ClientUpdate.Installed?latest:null;
             if(offered!=null){
-                if(manual)OfferUpdate();
+                if(manual)OfferUpdate(screen);
                 else if(notified!=offered.Version)ShowUpdateHint();
             }else if(manual)MessageBox.Show(this,latest==null?"В GitHub пока нет опубликованных релизов.":"Установлена актуальная версия "+ClientUpdate.Installed.ToString(3)+".","Обновление");
         }catch(Exception ex){
@@ -54,7 +55,7 @@ public sealed partial class MainForm {
             if(manual)MessageBox.Show(this,ex.Message,"Обновление");
         }finally{checkingRelease=false;if(!IsDisposed&&!exit)RefreshUpdateItem();}
     }
-    async void OfferUpdate(){
+    async void OfferUpdate(Screen screen){
         var package=offered;
         if(package==null||offeringUpdate||busy||selectingSources||OwnedForms.Length!=0||exit)return;
         CloseUpdateHint();
@@ -62,7 +63,7 @@ public sealed partial class MainForm {
         try{
             using(var dialog=new ClientDialog{
                 Text="Обновление Ai BackUp",ClientSize=new System.Drawing.Size(440,126),
-                StartPosition=Visible?FormStartPosition.CenterParent:FormStartPosition.CenterScreen
+                StartPosition=FormStartPosition.Manual,Location=screen.WorkingArea.Location
             }){
                 var message=new Label{Dock=DockStyle.Fill,Padding=new Padding(16,12,16,0),
                     Text="Доступна версия "+package.Label+".\nПосле загрузки Ai BackUp перезапустится."};
@@ -76,6 +77,11 @@ public sealed partial class MainForm {
                 dialog.Controls.Add(actions);
                 dialog.AcceptButton=install;
                 dialog.CancelButton=later;
+                dialog.Load+=(sender,e)=>{
+                    var area=screen.WorkingArea;
+                    dialog.Location=new System.Drawing.Point(area.Left+(area.Width-dialog.Width)/2,
+                                                            area.Top+(area.Height-dialog.Height)/2);
+                };
                 if(dialog.ShowDialog(this)!=DialogResult.OK)return;
             }
             updateItem.Text="Загружаем обновление…";

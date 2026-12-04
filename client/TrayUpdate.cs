@@ -17,7 +17,7 @@ public sealed partial class MainForm {
         if(!exit&&!checkingRelease&&!offeringUpdate&&DateTime.UtcNow>=nextUpdateCheck)CheckRelease(false);
     }
     void RefreshUpdateItem(){
-        updateItem.Text=checkingRelease?"Проверяем обновление…":offered==null?"Обновление":"Обновление до "+offered.Label+"…";
+        updateItem.Text=checkingRelease?"Проверяем обновление…":offered==null?"Обновление":"Обновить до "+offered.Label+"…";
         updateItem.Enabled=!checkingRelease&&!offeringUpdate&&!busy&&!selectingSources&&OwnedForms.Length==0;
     }
     async void CheckRelease(bool manual){
@@ -47,8 +47,24 @@ public sealed partial class MainForm {
         if(package==null||offeringUpdate||busy||selectingSources||OwnedForms.Length!=0||exit)return;
         offeringUpdate=true;SetBusy(true);RefreshUpdateItem();
         try{
-            if(MessageBox.Show(this,"Доступна версия "+package.Label+". Скачать обновление и перезапустить Ai BackUp?",
-                "Обновление",MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes)return;
+            using(var dialog=new ClientDialog{
+                Text="Обновление Ai BackUp",ClientSize=new System.Drawing.Size(440,126),
+                StartPosition=Visible?FormStartPosition.CenterParent:FormStartPosition.CenterScreen
+            }){
+                var message=new Label{Dock=DockStyle.Fill,Padding=new Padding(16,12,16,0),
+                    Text="Доступна версия "+package.Label+".\nПосле загрузки Ai BackUp перезапустится."};
+                var actions=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=50,Padding=new Padding(8,0,8,6),
+                    FlowDirection=FlowDirection.RightToLeft,WrapContents=false};
+                var install=new CapsuleButton{Text="Обновить",Primary=true,Width=116,Height=34,DialogResult=DialogResult.OK};
+                var later=new CapsuleButton{Text="Позже",Width=96,Height=34,DialogResult=DialogResult.Cancel};
+                actions.Controls.Add(install);
+                actions.Controls.Add(later);
+                dialog.Controls.Add(message);
+                dialog.Controls.Add(actions);
+                dialog.AcceptButton=install;
+                dialog.CancelButton=later;
+                if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+            }
             updateItem.Text="Загружаем обновление…";
             string id=await Task.Run(()=>ClientUpdate.Download(package));
             if(IsDisposed||exit)return;

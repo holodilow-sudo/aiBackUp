@@ -28,6 +28,15 @@ internal static class WindowsPath {
     static extern SafeFileHandle CreateFileW(string path,uint access,FileShare share,IntPtr security,uint disposition,uint flags,IntPtr template);
     [DllImport("kernel32.dll",SetLastError=true)]
     static extern bool GetFileInformationByHandleEx(SafeFileHandle file,int kind,out AttributeTag info,uint size);
+    internal static FileStream OpenData(string path,FileShare share){
+        try{return File.Open(Io(path),FileMode.Open,FileAccess.Read,share);}
+        catch(UnauthorizedAccessException){
+            // Some ACLs allow reading the data stream without granting all of GENERIC_READ.
+            var handle=CreateFileW(Io(path),1,share,IntPtr.Zero,3,0,IntPtr.Zero);
+            if(handle.IsInvalid){handle.Dispose();throw;}
+            try{return new FileStream(handle,FileAccess.Read);}catch{handle.Dispose();throw;}
+        }
+    }
     internal static bool IsStoredLink(string path,FileAttributes attributes){
         if((attributes&FileAttributes.ReparsePoint)==0)return false;
         // Inspect the entry itself. Data-provider placeholders have a tag too, but are read as ordinary data.

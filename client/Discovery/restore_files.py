@@ -22,6 +22,12 @@ class Files:
         self.wanted=set()
         self.missing=set()
         self.attachment_owners={}
+        self.skipped_paths={}
+        for issue in getattr(snap,'manifest',{}).get('Skipped') or []:
+            owner=selected.get(issue.get('ChatId'))
+            if owner and issue.get('Path'):
+                path=Path(clean(issue['Path']))
+                self.skipped_paths.setdefault(path,{})[owner['Title']]=issue.get('Reason') or 'Пропущено при копировании'
         self.attachments=self.attachment_owners.keys()
         self.required_roots={Path(clean(p)) for project in projects.values() for p in project['Roots']}
         self.required_roots.update(Path(clean(c['CurrentCwd'])) for c in selected.values() if c.get('CurrentCwd'))
@@ -40,6 +46,10 @@ class Files:
         for p in projects.values():
             for root in p['Roots']:
                 self.want(root)
+            if not audit:
+                # Keep the project and its chats even if a recorded root was unavailable.
+                p['Roots']=[r for r in p['Roots'] if Path(clean(r)) not in self.skipped_paths
+                            or snap.saved(r) in snap.directories or snap.saved(r) in snap.links]
         for c in selected.values():
             if c.get('MissingRollout'):
                 if audit:self.missing.add(Path(clean(c['MissingRollout'])))
@@ -49,13 +59,13 @@ class Files:
                     attachment=Path(clean(value))
                     self.attachment_owners.setdefault(attachment,[]).append(c['Title'])
                     stored=snap.saved(attachment)
-                    if stored in snap.entries and not stored.is_file():
+                    if stored in snap.entries and not getattr(snap,'archive_root',None) and not stored.is_file():
                         self.missing.add(attachment)
                 current=c.get('CurrentCwd')
                 if current in c['Paths']:
                     stored=snap.saved(current)
                     if stored not in snap.directories and stored not in snap.links:
-                        if audit:self.missing.add(Path(clean(current)))
+                        if audit or Path(clean(current)) in self.skipped_paths:self.missing.add(Path(clean(current)))
                         else:raise ValueError('В копии отсутствует актуальная рабочая папка «'+c['Title']+'»: '+current)
                 for path in c['Paths']:
                     self.want(path)
@@ -80,12 +90,15 @@ class Files:
         self.verified_files+=len(self.embedded)
 
     def restore_omissions(self):
-        required=(self.missing-self.attachment_owners.keys()) | (self.missing & self.required_roots)
+        required=((self.missing-self.attachment_owners.keys()) | (self.missing & self.required_roots))-self.skipped_paths.keys()
         if required:
             raise ValueError('В копии отсутствуют необходимые файлы или папки. Восстановление отменено.\n' +
                              '\n'.join(str(p) for p in sorted(required)))
-        return ['«'+title+'» · '+str(path) for path in sorted(self.missing)
-                for title in self.attachment_owners[path]]
+        for path in self.skipped_paths:
+            if path not in self.embedded and self.snap.saved(path) is None:
+                self.missing.add(path)
+        return ['«'+title+'» · '+str(path)+(' — '+self.skipped_paths[path][title] if title in self.skipped_paths.get(path,{}) else '') for path in sorted(self.missing)
+                for title in sorted(set(self.attachment_owners.get(path,())) | self.skipped_paths.get(path,{}).keys())]
 
     def missing_paths(self):
         return '\n'.join(('Вложение: ' if p in self.attachments else '')+str(p) for p in sorted(self.missing))
@@ -202,6 +215,9 @@ class Files:
             fraction=(written+verified)/(2*total) if total else done/max(1,len(plan))
             if plan:report(phase,Percent=min(99,int(100*fraction)),Files=done,Total=len(plan),Written=written)
         phase='Восстанавливаем и проверяем файлы'
+        if getattr(snap,'archive_root',None):
+            report('Распаковываем файлы выбранных чатов')
+            snap.prepare_selected(src for src,entry,dst in plan)
         publish(phase)
         for src,entry,dst in plan:
             dst.parent.mkdir(parents=True,exist_ok=True)

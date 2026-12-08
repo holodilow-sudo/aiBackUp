@@ -6,6 +6,7 @@ using System.Linq;
 namespace AIBackup {
 internal sealed class BackupRun {
     public string WhenUtc,Status,Point,Error;
+    public long? OriginalBytes,ArchiveBytes;
     public List<string> CompleteChats;
     public List<BackupSkip> Skipped;
     internal static string Folder {get{return Path.Combine(Settings.Home,"backup-log");}}
@@ -13,6 +14,7 @@ internal sealed class BackupRun {
         var skipped=result==null?new List<BackupSkip>():result.Skipped??new List<BackupSkip>();
         var run=new BackupRun{WhenUtc=DateTime.UtcNow.ToString("o"),Point=point,Error=error,Skipped=skipped,
             CompleteChats=result==null?null:result.ChatTitles,
+            OriginalBytes=result==null?(long?)null:result.Bytes,ArchiveBytes=result!=null&&result.Format==2?(long?)result.ArchiveBytes:null,
             Status=!String.IsNullOrEmpty(error)?error:skipped.Count==0?"Скопировано без ошибок":"Копирование завершено с пропусками"};
         Json.Write(Path.Combine(Folder,DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffffff")+"_"+Guid.NewGuid().ToString("N")+".json"),run);
     }
@@ -22,6 +24,7 @@ public sealed class BackupSkip {
 }
 internal sealed class BackupAudit {
     public List<string> Titles {get;set;}
+    public List<string> SavedTitles {get;set;}
     public List<BackupSkip> Skipped {get;set;}
     public List<BackupSkip> Resolved {get;set;}
 }

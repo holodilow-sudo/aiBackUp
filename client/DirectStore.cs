@@ -131,6 +131,10 @@ public static partial class DirectStore {
             point.Verified=false;
         }catch(DirectoryNotFoundException){
             point.Verified=false;
+        }catch(IOException ex){
+            if(point.Manifest.Format!=2)throw;
+            progress("Не удалось проверить предыдущий архив. Сохраняем доступные данные заново. "+ex.Message);
+            point.Verified=false;
         }
         return point.Verified.Value;
     }
@@ -236,9 +240,15 @@ public static partial class DirectStore {
         if(m.Files==null||m.Directories==null||String.IsNullOrWhiteSpace(m.Computer)||
            !DateTimeOffset.TryParse(m.CreatedUtc,null,DateTimeStyles.RoundtripKind,out created))
             throw new InvalidDataException("Некорректное описание резервной копии.");
-        return new PointInfo{Id=digest,Title=m.Title,SnapshotPath=path,Computer=m.Computer,Owner=m.OwnerSid,User=m.User,CreatedUtc=m.CreatedUtc,
-            Bytes=m.Bytes,Files=m.Files.Count,HasCodexRecords=m.ChatTitles!=null?m.ChatTitles.Count>0:
-                m.Files.Any(f=>f!=null&&f.Bytes>0&&f.Path!=null&&CodexRecord.IsMatch(f.Path))};
+        bool legacyCatalog=m.ChatTitles==null;
+        bool hasChats=m.HasSavedChats??((m.ChatTitles!=null&&m.ChatTitles.Count>0)||
+                m.Files.Any(f=>f!=null&&f.Bytes>0&&f.Path!=null&&CodexRecord.IsMatch(f.Path)&&
+                    (legacyCatalog||f.Path.EndsWith(".sqlite",StringComparison.OrdinalIgnoreCase)||
+                    f.Path.IndexOf("sessions",StringComparison.OrdinalIgnoreCase)>=0)));
+        string title=m.Title;
+        if(hasChats&&title=="Файлы и настройки · с пропусками")title="Чаты Codex · с пропусками";
+        return new PointInfo{Id=digest,Title=title,SnapshotPath=path,Computer=m.Computer,Owner=m.OwnerSid,User=m.User,CreatedUtc=m.CreatedUtc,
+            Bytes=m.Bytes,Files=m.Files.Count,HasCodexRecords=hasChats};
     }
     public static PointInfo[] OwnPoints(Settings s){
         return SearchPoints(s,CancellationToken.None,null).Points;
@@ -353,14 +363,15 @@ public static partial class DirectStore {
         static extern bool CreateHardLink(string file,string existing,IntPtr reserved);
         readonly Dictionary<string,Entry> files;
         readonly string root;
+        internal readonly string ArchiveRoot;
         internal string Name {get{return Path.GetFileName(root);}}
         internal PreviousFiles(string path,Manifest previous){
-            root=path;files=new Dictionary<string,Entry>(StringComparer.OrdinalIgnoreCase);
+            root=path;ArchiveRoot=previous.Format==2?path:null;files=new Dictionary<string,Entry>(StringComparer.OrdinalIgnoreCase);
             foreach(var entry in previous.Files)files[entry.Path]=entry;
         }
         internal bool TryLink(FileStream input,string target,string relative,long length,CancellationToken ct,out string sha){
             sha=null;Entry prev;
-            if(!files.TryGetValue(relative,out prev)||prev.Bytes!=length)return false;
+            if(ArchiveRoot!=null||!files.TryGetValue(relative,out prev)||prev.Bytes!=length)return false;
             var from=Engine.SafeChild(root,relative);
             if(!File.Exists(WindowsPath.Io(from)))return false;
             sha=Engine.StreamHash(input,new byte[65536],ct,null,WindowsPath.Display(input.Name));

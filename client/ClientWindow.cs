@@ -14,6 +14,7 @@ public sealed partial class MainForm {
     const string CopySucceeded="Скопировано без ошибок",CopyPartial="Скопировано с ошибками",CopyFailed="Ошибка копирования";
     TableLayoutPanel progressDetails;
     Label completionLabel;
+    TableLayoutPanel completionPanel;
     Label lastCopy;
     ProgressReadout readout;
     CapsuleButton cancelWait;
@@ -218,8 +219,14 @@ public sealed partial class MainForm {
         completionLabel=Caption("",CardFont);
         completionLabel.UseMnemonic=false;
         completionLabel.TextAlign=ContentAlignment.MiddleCenter;
-        completionLabel.Visible=false;
-        body.Controls.Add(grid);body.Controls.Add(completionLabel);
+        completionPanel=new TableLayoutPanel{Dock=DockStyle.Fill,BackColor=Color.Transparent,Margin=Padding.Empty,ColumnCount=1,RowCount=2,Visible=false};
+        completionPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        completionPanel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        completionPanel.RowStyles.Add(new RowStyle(SizeType.Absolute,36));
+        var journal=new CapsuleButton{Text="Журнал копирования…",Anchor=AnchorStyles.None,Height=30,Width=178};
+        journal.Click+=(s,e)=>ShowRestoreJournal(this,true);
+        completionPanel.Controls.Add(completionLabel,0,0);completionPanel.Controls.Add(journal,0,1);
+        body.Controls.Add(grid);body.Controls.Add(completionPanel);
         card.Controls.Add(layout);
         return card;
     }
@@ -491,7 +498,7 @@ public sealed partial class MainForm {
             }
         }
         progressDetails.Visible=!finished;
-        completionLabel.Visible=finished;
+        completionPanel.Visible=finished;
         if(finished)return;
         string prompt=pending?currentState:(p==null&&!busy&&Connected&&currentState=="Готово"?idleCloseRequest:null);
         if(prompt!=null){

@@ -184,22 +184,30 @@ def prepare_rollouts(home,pending,snap,chats,ids,files,report):
         staged[relative.as_posix()]=temp=pending/(ids[tid]+'.jsonl')
         starts,deltas=[0],[0]
         read=0
+        # A fork can contain its parent's original header after its own header.
+        allowed_headers={tid}
         with open_rollout(sources[0]) as src,temp.open('xb') as out:
             for line_number,raw in enumerate(src,1):
                 if line_number%64==0:report('Читаем историю чатов',Detail=chat_count+' · записей: '+str(line_number))
                 record=json.loads(raw)
                 updated=files.structured(record,ids,tid=tid)
                 if record.get('type')=='session_meta':
-                    meta=metadata[tid]=updated['payload']
-                    if meta.get('id')!=ids[tid]:raise ValueError('Идентификатор в файле истории не совпал с выбранным чатом.')
-                    if c.get('HistoricalCwds') and c.get('CurrentCwd'):
-                        meta['cwd']=files.working_directory(c['CurrentCwd'],c)
+                    original=record['payload']
+                    if original.get('id') not in allowed_headers:
+                        raise ValueError('Идентификатор в файле истории не совпал с выбранным чатом «'+c['Title']+'».')
+                    parent=original.get('forked_from_id')
+                    if isinstance(parent,str) and parent:allowed_headers.add(parent)
+                    if original['id']==tid:
+                        meta=metadata[tid]=updated['payload']
+                        if c.get('HistoricalCwds') and c.get('CurrentCwd'):
+                            meta['cwd']=files.working_directory(c['CurrentCwd'],c)
                 out.write(raw if record==updated else json_bytes(updated)+b'\n')
                 read+=len(raw)
                 delta=out.tell()-read
                 if delta!=deltas[-1]:
                     starts.append(read)
                     deltas.append(delta)
+        if tid not in metadata:raise ValueError('В файле истории нет заголовка чата «'+c['Title']+'».')
         offsets[tid]=starts,deltas
     return targets,offsets,metadata,staged
 
@@ -429,13 +437,15 @@ def audit_backup(snap,req):
                 skipped.append(dict(ChatId=tid,ChatTitle=c['Title'],Path=str(path),Reason='Источник отсутствует в копии'))
                 broken.add(tid)
     order=dict.fromkeys([*(req.get('Preferred') or []),*chats])
-    return dict(Skipped=skipped,Resolved=resolved,Titles=[chats[k]['Title'] for k in order if k in chats and k not in broken])
+    return dict(Skipped=skipped,Resolved=resolved,Titles=[chats[k]['Title'] for k in order if k in chats and k not in broken],
+                SavedTitles=[chats[k]['Title'] for k in order if k in chats and not chats[k].get('MissingRollout')
+                             and not chats[k]['MetadataOnly'] and (chats[k]['Files'] or chats[k]['History'])])
 
 
 def run(req):
     report=restore_reporter(req.get('Progress'))
     report('Читаем каталог резервной копии')
-    snap=Snapshot(req['Root'],req['Hash'])
+    snap=Snapshot(req['Root'],req['Hash'],req.get('ArchiveRoot'))
     if req['Mode']=='apply':
         for path in snap.dbfiles:snap.check(path)
     snap.read_catalog()

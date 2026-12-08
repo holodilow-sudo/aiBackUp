@@ -30,8 +30,9 @@ class DamagedBackup(Exception):
 
 
 class Snapshot:
-    def __init__(self, root, manifest_hash):
+    def __init__(self, root, manifest_hash, archive_root=None):
         self.root = Path(io_path(root)) if os.name=='nt' else Path(root)
+        self.archive_root = Path(io_path(archive_root)) if archive_root else None
         raw = (self.root/'manifest.json').read_bytes()
         if hashlib.sha256(raw).hexdigest() != manifest_hash:
             raise ValueError('Манифест копии изменился. Выберите точку повторно.')
@@ -69,6 +70,11 @@ class Snapshot:
 
     def connect(self,path):
         return readonly(self.check(path))
+
+    def prepare_selected(self,paths):
+        if self.archive_root:
+            from point_archive import prepare_selected
+            prepare_selected(self.archive_root,self.root,self.manifest['Files'],paths)
 
     def databases_named(self,root,pattern):
         return [f for f in self.dbfiles if f.parent==root and fnmatch.fnmatch(f.name,pattern)]

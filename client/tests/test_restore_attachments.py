@@ -1,4 +1,5 @@
 import sys
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,9 +9,32 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'Discovery'))
 from restore_files import Files
 from restore_sidebar import Sidebar
 from restore_archive import digest
+from import_codex import prepare_rollouts
 
 
 class AttachmentRestore(unittest.TestCase):
+    def test_fork_keeps_its_own_header_and_checks_inherited_headers(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root/'source.jsonl'
+            snap = SimpleNamespace(entries={source:{'Sha256':'verified'}}, check=lambda path: path)
+            files = SimpleNamespace(structured=lambda obj, ids, tid: obj.copy())
+            chats = {'child':dict(Archived=False, Files=[str(source)], Title='Ветка')}
+            child = {'type':'session_meta','payload':{'id':'child','forked_from_id':'parent'}}
+            for other in ('parent','unrelated'):
+                pending = root/other
+                pending.mkdir()
+                lines = [child, {'type':'session_meta','payload':{'id':other}}]
+                source.write_text(''.join(json.dumps(obj)+'\n' for obj in lines),encoding='utf-8')
+                args = (root,pending,snap,chats,{'child':'child'},files,lambda *a, **k: None)
+                if other=='unrelated':
+                    with self.assertRaisesRegex(ValueError,'Идентификатор'):
+                        prepare_rollouts(*args)
+                else:
+                    _, _, headers, staged = prepare_rollouts(*args)
+                    self.assertEqual(headers['child'],child['payload'])
+                    self.assertEqual(next(iter(staged.values())).read_bytes(),source.read_bytes())
+
     def test_missing_document_is_reported_with_its_chat(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -27,13 +51,15 @@ class AttachmentRestore(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             doc = str(root/'Downloads'/'утерянный.pdf')
-            chats = {tid: dict(Title=tid, Attachments=[doc], Project='', Guardian=False, MetadataOnly=False)
-                     for tid in ('readable', 'broken')}
-            skips = [dict(ChatId='readable', Path=doc), dict(ChatId='broken', Path=str(root/'rollout.jsonl'))]
+            chats = {tid: dict(Title=tid, Attachments=[doc], Project='', Guardian=False, MetadataOnly=False,
+                               Files=[str(root/(tid+'.jsonl'))]) for tid in ('readable', 'partial', 'broken')}
+            chats['broken'].update(Files=[], MissingRollout=str(root/'rollout.jsonl'))
+            skips = [dict(ChatId='readable', Path=doc), dict(ChatId='partial', Path=str(root/'project'/'deps')),
+                     dict(ChatId='broken', Path=str(root/'rollout.jsonl'))]
             snap = SimpleNamespace(profile=root/'codex', entries={}, dbfiles=[], projects={}, chats=chats,
                                    manifest={'Skipped': skips}, original=lambda p: p)
             sidebar = Sidebar(snap, root/'profile')
-            self.assertEqual(list(sidebar.chats), ['readable'])
+            self.assertEqual(list(sidebar.chats), ['readable', 'partial'])
 
     def test_attachment_listed_in_manifest_but_absent_from_storage(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -34,7 +34,7 @@ public sealed partial class MainForm {
         return ImportWithDecisions<T>(settings,point,mode,kind,key,parent,report,null);
     }
     static T ImportWithDecisions<T>(Settings settings,PointInfo point,string mode,string kind,object key,string parent,Action<RestoreProgress> report,Dictionary<string,RestoreDecision> decisions){
-        return DirectStore.WithPoint(settings,point,(path,manifest,storage)=>DiscoveryRuntime.Run("import_codex.py",process=>{
+        return DirectStore.WithPoint(settings,point,(snapshot,manifest,storage)=>PointArchive.WithFiles(snapshot,manifest,true,System.Threading.CancellationToken.None,report,path=>DiscoveryRuntime.Run("import_codex.py",process=>{
             var output=process.StandardOutput.ReadToEndAsync();
             var error=new System.Text.StringBuilder();
             process.ErrorDataReceived+=(sender,eventArgs)=>{
@@ -47,7 +47,7 @@ public sealed partial class MainForm {
                 error.AppendLine(line);
             };
             process.BeginErrorReadLine();
-            var data=new {Root=path,Hash=Engine.Hash(Path.Combine(path,"manifest.json")),Storage=storage,
+            var data=new {Root=path,Hash=point.Id,Storage=storage,ArchiveRoot=manifest.Format==2?snapshot:null,
                 Mode=mode,Kind=kind,Key=key,Decisions=decisions,Parent=parent??(mode=="apply"?RestoreParent(settings.CodexHome,storage):null),Home=settings.CodexHome,Progress=report!=null};
             string json=System.Text.RegularExpressions.Regex.Replace(Json.Serializer().Serialize(data),@"[^\u0000-\u007f]",m=>"\\u"+((int)m.Value[0]).ToString("x4"));
             process.StandardInput.Write(json);process.StandardInput.Close();process.WaitForExit();
@@ -56,7 +56,7 @@ public sealed partial class MainForm {
                 throw new IOException(reason.StartsWith("\"")?Json.Serializer().Deserialize<string>(reason):"Ошибка модуля восстановления. "+error.ToString().Trim());
             }
             return Json.Serializer().Deserialize<T>(output.Result);
-        },true),true,report);
+        },true)),true,report);
     }
 
     static bool ChooseRestoreDuplicates(IWin32Window owner,RestoreConflict[] conflicts,Dictionary<string,RestoreDecision> decisions){
@@ -120,7 +120,7 @@ public sealed partial class MainForm {
         }
         string detail=completedRestoreHint??"Подробности в журнале восстановления.";
         if(result.Missing>0){
-            var note="Пропущено вложений: "+result.Missing;
+            var note="Пропущено путей: "+result.Missing;
             if(entry.MissingAttachments==null)entry.Problem=note;
             ((ActionTile)clientRecovery).Message=note+" · см. журнал";
             detail+=" "+note+".";status+=" · "+note;

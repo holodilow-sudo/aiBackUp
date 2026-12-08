@@ -19,8 +19,8 @@ jobs:
       - name: Test backup, restore and update
         shell: pwsh
         run: |
-          & ./client/Discovery/python.exe -B ./client/tests/test_restore_attachments.py
-          if ($LASTEXITCODE -ne 0) { throw 'Attachment restore tests failed' }
+          & ./client/Discovery/python.exe -B -m unittest discover -s client/tests
+          if ($LASTEXITCODE -ne 0) { throw 'Backup and restore tests failed' }
           & ./client/tests/Test-Update.ps1
           $dest = Join-Path $env:RUNNER_TEMP 'ai-backup-self-test'
           & './Ai BackUp.exe' --self-test $dest | Out-Null

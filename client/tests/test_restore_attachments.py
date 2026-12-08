@@ -15,7 +15,7 @@ from import_codex import prepare_rollouts
 class AttachmentRestore(unittest.TestCase):
     def test_fork_keeps_its_own_header_and_checks_inherited_headers(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             source = root/'source.jsonl'
             snap = SimpleNamespace(entries={source:{'Sha256':'verified'}}, check=lambda path: path)
             files = SimpleNamespace(structured=lambda obj, ids, tid: obj.copy())

@@ -16,7 +16,7 @@ using System.Windows.Forms;
 
 namespace AIBackup {
 internal static class ClientUpdate {
-    internal const string VersionText="7.1.8.0";
+    internal const string VersionText="7.1.9.0";
     internal const string Repository="holodilow-sudo/aiBackUp";
     internal const string AssetName="AiBackUp-Windows-x64.exe";
     const string Api="https://api.github.com/repos/"+Repository+"/releases/latest";

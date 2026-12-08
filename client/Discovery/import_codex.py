@@ -12,7 +12,7 @@ import uuid
 from pathlib import Path
 
 from restore_archive import Snapshot, digest, under
-from restore_images import checked_images
+from restore_images import MessageScope, checked_images
 from links import clean, io_path, real_path
 from restore_files import Files
 from restore_records import Records
@@ -127,7 +127,7 @@ def write_database_rollout(target,head,tid,chat,snap,ids,files):
                     emit('event_msg',{'type':'task_started','turn_id':turn['turn_id']},stamp)
                     last=None
                     for row in db.execute('select item_json,created_at_ms from thread_items where thread_id=? and turn_id=? order by rollout_ordinal',(tid,turn['turn_id'])):
-                        item=files.structured(json.loads(row[0]),ids,tid=tid)
+                        item=files.structured(json.loads(row[0]),ids,tid=tid,scopes=(turn['turn_id'],))
                         if row[1]:
                             stamp=datetime.datetime.fromtimestamp(row[1]/1000,datetime.timezone.utc).isoformat().replace('+00:00','Z')
                         if item.get('type')=='userMessage':
@@ -186,11 +186,12 @@ def prepare_rollouts(home,pending,snap,chats,ids,files,report):
         read=0
         # A fork can contain its parent's original header after its own header.
         allowed_headers={tid}
+        image_scope=MessageScope()
         with open_rollout(sources[0]) as src,temp.open('xb') as out:
             for line_number,raw in enumerate(src,1):
                 if line_number%64==0:report('Читаем историю чатов',Detail=chat_count+' · записей: '+str(line_number))
                 record=json.loads(raw)
-                updated=files.structured(record,ids,tid=tid)
+                updated=files.structured(record,ids,tid=tid,scopes=image_scope.advance(record))
                 if record.get('type')=='session_meta':
                     original=record['payload']
                     if original.get('id') not in allowed_headers:
@@ -377,7 +378,7 @@ def apply(snap,req,report):
                 db.execute('INSERT OR REPLACE INTO restored_chats VALUES(?,?,?,?)',(tid,ids[tid],source_sums[tid],live_sha))
             db.execute('INSERT INTO completed VALUES (?)',(nonce,))
             result={'Folder':str(workspace),'Chats':len(chats),'Projects':len(projects),'Missing':len(files.missing),'MissingAttachments':omissions,'Ids':ids,
-                    'VerifiedFiles':files.verified_files,'EmbeddedImages':len(files.embedded),
+                    'VerifiedFiles':files.verified_files,'EmbeddedImages':files.images.written,
                     'MetadataOnly':sum(c['MetadataOnly'] for c in chats.values())}
             if whole:
                 result['MetadataOnly']+=len({r['id'] for r in sidebar.index if r.get('id') not in chats and r.get('id')})

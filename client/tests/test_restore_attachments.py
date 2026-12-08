@@ -18,7 +18,7 @@ class AttachmentRestore(unittest.TestCase):
             root = Path(temp).resolve()
             source = root/'source.jsonl'
             snap = SimpleNamespace(entries={source:{'Sha256':'verified'}}, check=lambda path: path)
-            files = SimpleNamespace(structured=lambda obj, ids, tid: obj.copy())
+            files = SimpleNamespace(structured=lambda obj, ids, **kwargs: obj.copy())
             chats = {'child':dict(Archived=False, Files=[str(source)], Title='Ветка')}
             child = {'type':'session_meta','payload':{'id':'child','forked_from_id':'parent'}}
             for other in ('parent','unrelated'):

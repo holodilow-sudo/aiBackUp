@@ -266,7 +266,7 @@ class Records:
             raw=row.get(key)
             if not isinstance(raw,str) or not raw.startswith(('{','[')):continue
             obj=json.loads(raw)
-            updated=self.files.structured(obj,ids,tid=tid)
+            updated=self.files.structured(obj,ids,tid=tid,scopes=(row.get('turn_id'),))
             if updated!=obj:row[key]=json.dumps(updated,ensure_ascii=False,separators=(',',':'))
         if tid in self.offsets:
             starts,deltas=self.offsets[tid]

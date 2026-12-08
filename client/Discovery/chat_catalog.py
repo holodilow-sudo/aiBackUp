@@ -22,11 +22,15 @@ def document_references(text):
     header="# Files mentioned by the user:"
     if not isinstance(text,str) or not text.lstrip().startswith(header):return
     offset=text.index(header)+len(header)
+    after_file=False
     for line in text[offset:].splitlines(keepends=True):
-        if line.strip():
+        if after_file and line.strip()=='Image attachment: true':
+            after_file=False
+        elif line.strip():
             match=re.fullmatch(r'## ([^:\r\n]+): ([^\r\n]+)',line.rstrip('\r\n'))
             if not match:break
             path=match[2]
+            after_file=True
             if os.path.isabs(path) and Path(path).name.casefold()==match[1].casefold():
                 yield offset+match.start(2),offset+match.end(2),path
         offset+=len(line)

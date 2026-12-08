@@ -7,7 +7,7 @@ from urllib.parse import unquote
 from chat_catalog import ATTACHMENT_PATH_FIELDS, document_references
 from links import restore as restore_links, clean, child, io_path
 from restore_archive import under
-from restore_images import IMAGE_TAG, recover_images
+from restore_images import FORMATS, IMAGE_TAG, ImageVersions, checked_images
 
 PATH_FIELDS={field.lower() for field in ATTACHMENT_PATH_FIELDS} | {
     'cwd','rootpath','working_directory','output_directory','writableroots','rootpaths','rollout_path'}
@@ -34,6 +34,8 @@ class Files:
         self.attachment_moves={tid:{Path(clean(old)):new for old,new in c.get('AttachmentMoves',{}).items()}
                                for tid,c in selected.items()}
         self.embedded={}
+        self.images=ImageVersions(workspace)
+        self.recovered_owners={}
         self.verified_files=0
         self.projects=projects
         self.bases={}
@@ -83,11 +85,29 @@ class Files:
         return str(self.workspace)
 
     def recover_chat_images(self,chats):
-        if not self.missing:return
         project_roots={Path(clean(p)) for project in self.projects.values() for p in project['Roots']}
-        self.embedded=recover_images(self.snap,self.workspace,chats,self.missing-project_roots)
+        needed={p for p in self.missing-project_roots if p.suffix.lower() in FORMATS}
+        for p in self.attachments-needed:
+            if p.suffix.lower() in FORMATS:
+                entry=self.snap.entries.get(self.snap.saved(p))
+                if entry:self.images.saved[p]=(entry['Sha256'],Path(self.mapped(str(p))))
+        candidates=needed | self.images.saved.keys()
+        if not candidates:return
+        covered=checked_images(chats,candidates,self.snap.check,self.images.store,self.images.saved)
+        unresolved_owners={}
+        for tid,chat in chats.items():
+            for value in chat['Paths']:
+                path=Path(clean(value))
+                if path in needed:
+                    owners=self.recovered_owners if (tid,None,path) in self.images.by_scope else unresolved_owners
+                    owners.setdefault(path,set()).add(chat['Title'])
+        for path,titles in unresolved_owners.items():
+            if path in self.recovered_owners:self.recovered_owners[path].difference_update(titles)
+        for path in covered & needed:
+            versions=self.images.by_path[path]
+            self.embedded[path]=next(iter(versions.values())) if len(versions)==1 else None
         self.missing.difference_update(self.embedded)
-        self.verified_files+=len(self.embedded)
+        self.verified_files+=self.images.written
 
     def restore_omissions(self):
         required=((self.missing-self.attachment_owners.keys()) | (self.missing & self.required_roots))-self.skipped_paths.keys()
@@ -98,7 +118,8 @@ class Files:
             if path not in self.embedded and self.snap.saved(path) is None:
                 self.missing.add(path)
         return ['«'+title+'» · '+str(path)+(' — '+self.skipped_paths[path][title] if title in self.skipped_paths.get(path,{}) else '') for path in sorted(self.missing)
-                for title in sorted(set(self.attachment_owners.get(path,())) | self.skipped_paths.get(path,{}).keys())]
+                  for title in sorted((set(self.attachment_owners.get(path,())) | self.skipped_paths.get(path,{}).keys())
+                                      - self.recovered_owners.get(path,set()))]
 
     def missing_paths(self):
         return '\n'.join(('Вложение: ' if p in self.attachments else '')+str(p) for p in sorted(self.missing))
@@ -119,15 +140,18 @@ class Files:
     def mapped(self,path):
         if not isinstance(path,str) or not os.path.isabs(path):return path
         p=Path(clean(path))
-        if p in self.embedded:return str(self.embedded[p])
+        if p in self.embedded:return str(self.embedded[p] or p)
         for base in (p,*p.parents):
             if base in self.bases:
                 mapped=self.bases[base]/p.relative_to(base)
                 return child(str(self.workspace),str(mapped.relative_to(self.workspace)))
         return path
 
-    def saved_reference(self,path,tid):
+    def saved_reference(self,path,tid,scopes=(),overrides=None):
         if not os.path.isabs(path):return None
+        original=Path(clean(path))
+        target=(overrides or {}).get(original) or self.images.reference(tid,scopes,original)
+        if target:return str(target)
         path=self.attachment_moves.get(tid,{}).get(Path(clean(path)),path)
         if Path(clean(path)) in self.missing:return None
         if self.snap.saved(path) or Path(clean(path)) in self.embedded:
@@ -135,29 +159,52 @@ class Files:
             return self.mapped(path)
         return None
 
-    def structured(self,value,ids,key='',tid=None):
-        if isinstance(value,list):return [self.structured(e,ids,key,tid) for e in value]
-        if isinstance(value,dict):return {k:self.structured(v,ids,k.lower(),tid) for k,v in value.items()}
+    def structured(self,value,ids,key='',tid=None,scopes=(),overrides=None):
+        if isinstance(value,list):
+            if key in ('local_images','localimages') and self.images.by_path:
+                paths=self.images.local_paths(tid,scopes,value)
+                if paths is not None:return paths
+            matches=self.images.content_paths(value) if key=='content' and self.images.by_path else {}
+            if matches:
+                # The header and marker can both refer to an image. An adjacent marker
+                # remains unambiguous even if one message uses the filename twice.
+                paths={}
+                for original,target in matches.values():
+                    paths.setdefault(original,set()).add(target)
+                overrides=dict(overrides or {})
+                overrides.update({p:next(iter(dest)) for p,dest in paths.items() if len(dest)==1})
+            result=[]
+            for i,item in enumerate(value):
+                refs=overrides
+                if i in matches:
+                    original,target=matches[i]
+                    refs={**(overrides or {}),original:target}
+                result.append(self.structured(item,ids,key,tid,scopes,refs))
+            return result
+        if isinstance(value,dict):return {k:self.structured(v,ids,k.lower(),tid,scopes,overrides) for k,v in value.items()}
         if not isinstance(value,str):return value
         if key in ID_FIELDS:return ids.get(value,value)
         if key in PATH_FIELDS or key in ('local_images','localimages'):
             if not os.path.isabs(value):return value
             # Paths inside historical tool inputs and events describe the machine at the time.
             # Durable project roots and attachment references are registered separately.
-            return self.saved_reference(value,tid) or value
+            return self.saved_reference(value,tid,scopes,overrides) or value
         if key=='text' and value.lstrip().startswith('<image '):
             marker=IMAGE_TAG.fullmatch(value)
-            mapped=self.saved_reference(marker['path'],tid) if marker else None
+            mapped=self.saved_reference(marker['path'],tid,scopes,overrides) if marker else None
             if mapped:return value[:marker.start('path')]+mapped+value[marker.end('path'):]
         if key in ('text','message','content'):
-            for start,end,path in reversed(list(document_references(value))):
-                mapped=self.saved_reference(path,tid)
+            references=list(document_references(value))
+            ordered=self.images.header_paths(tid,scopes,references) if len(references)>1 and self.images.by_path else {}
+            for i in reversed(range(len(references))):
+                start,end,path=references[i]
+                mapped=ordered.get(i) or self.saved_reference(path,tid,scopes,overrides)
                 if mapped:value=value[:start]+mapped+value[end:]
         # Only change explicit local Markdown destinations; retain the original conversation prose.
         if key in ('text','message','content') and '](' in value:
             def link(match):
                 dest=unquote(match[1].strip('<>'))
-                mapped=self.saved_reference(dest,tid)
+                mapped=self.saved_reference(dest,tid,scopes,overrides)
                 return '](<'+mapped.replace('\\','/')+'>)' if mapped else match[0]
             return re.sub(r'\]\((<[^>]+>|[^)\n]+)\)',link,value)
         return value
@@ -206,8 +253,9 @@ class Files:
             if dst:dst.mkdir(parents=True,exist_ok=True)
         plan=[]
         for src,entry in snap.entries.items():
+            if snap.original(src) in self.embedded:continue
             dst=destination(src)
-            if dst and snap.original(src) not in self.embedded:
+            if dst:
                 plan.append((src,entry,dst))
         total=sum(entry['Bytes'] for src,entry,dst in plan)
         written=verified=done=0

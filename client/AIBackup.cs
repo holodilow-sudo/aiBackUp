@@ -121,6 +121,8 @@ public sealed class Manifest {
 }
 public sealed class CopyProgress {
     public string Phase;
+    public string Detail;
+    public bool VerifyingFiles;
     public long TotalBytes, WrittenBytes;
     public int TotalFiles, WrittenFiles;
 }
@@ -532,20 +534,20 @@ public static partial class Engine {
                 m.Files.Add(entry);m.Bytes+=entry.Bytes;
                 publish("Копирование");
             }
-            publish("Проверка SHA-256");
             CheckApps(s);
-            progress("Проверка SHA-256 всех сохранённых файлов…"); Verify(partial,m,ct);
+            progress("Проверка SHA-256 всех сохранённых файлов…"); VerifyLoose(partial,m,ct,report);
             string manifestFile=Path.Combine(partial,"manifest.json");
             Json.Write(manifestFile,m);
             List<string> savedTitles=null;
             if(m.Sources.Any(x=>x.Label=="codex")){
                 progress("Проверяем чаты, проекты и связанные файлы…");
+                if(report!=null)report(new CopyProgress{Phase="Проверяем состав чатов"});
                 var names=workspaces.ToDictionary(w=>w.Id,w=>w.Title);
                 foreach(string id in s.PreferredChatIds??new List<string>()){
                     string title;
                     if(!names.ContainsKey(id))names[id]=s.SelectedChatNames!=null&&s.SelectedChatNames.TryGetValue(id,out title)?title:id;
                 }
-                var audit=ModuleCall<BackupAudit>("import_codex.py",new {Mode="audit_backup",Root=partial,Hash=Hash(manifestFile),Preferred=s.PreferredChatIds,Names=names},"Проверка состава",ct);
+                var audit=ModuleCall<BackupAudit>("import_codex.py",new {Mode="audit_backup",Root=partial,Hash=Hash(manifestFile),Preferred=s.PreferredChatIds,Names=names,Progress=report!=null},"Проверка состава",ct,report);
                 m.ChatTitles=audit.Titles;
                 savedTitles=audit.SavedTitles;
                 m.HasSavedChats=m.ChatTitles.Count>0||savedTitles.Count>0;
@@ -574,11 +576,12 @@ public static partial class Engine {
             Json.Write(manifestFile,m);
             if(snapshotRoot!=null){
                 publish("Архивация и проверка SHA-256");
-                m.ArchiveBytes=PointArchive.Run("pack",partial,outgoing,previous==null?null:previous.ArchiveRoot,ct);
+                m.ArchiveBytes=PointArchive.Run("pack",partial,outgoing,previous==null?null:previous.ArchiveRoot,ct,report);
                 m.Format=2;
                 Json.Write(Path.Combine(outgoing,"manifest.json"),m);
             }
             CheckCancel(ct);
+            if(report!=null)report(new CopyProgress{Phase="Завершаем резервную копию"});
             Json.Write(Path.Combine(outgoing,"complete.json"),new {ManifestSha256=Hash(Path.Combine(outgoing,"manifest.json")),CompletedUtc=DateTime.UtcNow.ToString("o")});
             Directory.Move(WindowsPath.Io(outgoing),WindowsPath.Io(final));
             return m;
@@ -606,15 +609,33 @@ public static partial class Engine {
         return p;
     }
     public static void Verify(string root,Manifest m,CancellationToken ct) {
-        if(m.Format==2){PointArchive.Run("verify",root,null,null,ct);return;}
-        VerifyLoose(root,m,ct);
+        VerifyWithProgress(root,m,ct,null);
     }
-    static void VerifyLoose(string root,Manifest m,CancellationToken ct) {
+    internal static void VerifyWithProgress(string root,Manifest m,CancellationToken ct,Action<CopyProgress> report) {
+        if(m.Format==2){PointArchive.Run("verify",root,null,null,ct,report);return;}
+        VerifyLoose(root,m,ct,report);
+    }
+    static void VerifyLoose(string root,Manifest m,CancellationToken ct,Action<CopyProgress> report=null) {
         var buffer=new byte[128*1024];
+        long bytes=0;
+        long lastBytes=0,byteStep=Math.Max(8L*1024*1024,m.Bytes/50);
+        int files=0;
+        var clock=Stopwatch.StartNew();
+        Action<bool> publish=force=>{
+            if(report==null||(!force&&clock.ElapsedMilliseconds<200&&bytes-lastBytes<byteStep))return;
+            report(new CopyProgress{Phase="Проверка SHA-256",VerifyingFiles=true,TotalFiles=m.Files.Count,
+                WrittenFiles=files,TotalBytes=m.Bytes,WrittenBytes=bytes});
+            lastBytes=bytes;clock.Restart();
+        };
+        Action<long> advance=null;
+        if(report!=null)advance=count=>{bytes+=count;publish(false);};
+        publish(true);
         foreach(var e in m.Files) {
             CheckCancel(ct);string p=SafeChild(root,e.Path);
-            if(!File.Exists(WindowsPath.Io(p))||new FileInfo(WindowsPath.Io(p)).Length!=e.Bytes||RestoreHash(p,buffer,ct,null)!=e.Sha256) throw new InvalidDataException("Ошибка проверки файла: "+e.Path);
+            if(!File.Exists(WindowsPath.Io(p))||new FileInfo(WindowsPath.Io(p)).Length!=e.Bytes||RestoreHash(p,buffer,ct,advance)!=e.Sha256) throw new InvalidDataException("Ошибка проверки файла: "+e.Path);
+            files++;publish(false);
         }
+        publish(true);
     }
     public static Manifest ReadComplete(string snapshot) {
         string digest;return ReadComplete(snapshot,out digest);
@@ -636,14 +657,24 @@ public static partial class Engine {
         string first=System.Text.RegularExpressions.Regex.Replace(titles[0],@"\s+"," ").Trim();
         return first+(titles.Count>1?" · ещё "+(titles.Count-1):"");
     }
-    internal static T ModuleCall<T>(string arguments,object data,string operation,CancellationToken token=default(CancellationToken)){
+    internal static T ModuleCall<T>(string arguments,object data,string operation,CancellationToken token=default(CancellationToken),Action<CopyProgress> report=null){
         return DiscoveryRuntime.Run(arguments,process=>{
           using(token.Register(()=>{try{if(!process.HasExited)process.Kill();}catch(InvalidOperationException){}})){
-            var output=process.StandardOutput.ReadToEndAsync();var error=process.StandardError.ReadToEndAsync();
+            var output=process.StandardOutput.ReadToEndAsync();var error=new StringBuilder();
+            process.ErrorDataReceived+=(sender,eventArgs)=>{
+                var line=eventArgs.Data;if(line==null)return;
+                if(report!=null&&line.StartsWith("P ",StringComparison.Ordinal)){
+                    try{var update=Json.Serializer().Deserialize<CopyProgress>(line.Substring(2));
+                        if(update!=null&&!String.IsNullOrEmpty(update.Phase)){report(update);return;}}
+                    catch(ArgumentException){}catch(InvalidOperationException){}
+                }
+                error.AppendLine(line);
+            };
+            process.BeginErrorReadLine();
             string json=System.Text.RegularExpressions.Regex.Replace(Json.Serializer().Serialize(data),@"[^\u0000-\u007f]",match=>"\\u"+((int)match.Value[0]).ToString("x4"));
             process.StandardInput.Write(json);process.StandardInput.Close();process.WaitForExit();
             token.ThrowIfCancellationRequested();
-            if(process.ExitCode!=0)throw new IOException(operation+": "+(output.Result.Trim().Length==0?error.Result:Json.Serializer().Deserialize<string>(output.Result)));
+            if(process.ExitCode!=0)throw new IOException(operation+": "+(output.Result.Trim().Length==0?error.ToString():Json.Serializer().Deserialize<string>(output.Result)));
             return Json.Serializer().Deserialize<T>(output.Result);
           }
         },true);
@@ -794,6 +825,7 @@ public static class Sqlite {
 }
 public sealed partial class MainForm:Form {
     volatile CopyProgress transferProgress;
+    readonly Stopwatch backupClock=new Stopwatch();
     BackupIconAnimation backupIcon;
     int consecutiveErrors;
     readonly Settings settings;
@@ -856,6 +888,7 @@ public sealed partial class MainForm:Form {
             transferProgress=new CopyProgress {Phase="Подготовка"};currentState="Копирование";lastError="";
         }
         UpdateDetail();cancellation=new CancellationTokenSource();var token=cancellation.Token;
+        backupClock.Restart();
         scheduledWait=slot;
         Task.Run(()=>{
             Settings copy=null;
@@ -874,7 +907,7 @@ public sealed partial class MainForm:Form {
                 catch(Exception e){journalError="Не удалось записать журнал: "+e.Message;Log(journalError);}
             }
             Ui(()=>{
-                transferProgress=null;SetBusy(false);cancellation.Dispose();cancellation=null;consecutiveErrors=(m!=null || deferred||noChanges)?0:Math.Min(6,consecutiveErrors+1);
+                backupClock.Stop();transferProgress=null;SetBusy(false);cancellation.Dispose();cancellation=null;consecutiveErrors=(m!=null || deferred||noChanges)?0:Math.Min(6,consecutiveErrors+1);
                 int retrySeconds=Math.Min(300,15*(1<<Math.Max(0,consecutiveErrors-1)));
                 retryPending=deferred;if(!deferred)scheduledWait=null;
                 nextTry=DateTime.UtcNow.AddSeconds(retrySeconds);
@@ -1091,7 +1124,9 @@ public static class Tests {
         using (File.Open(Path.Combine(source,guardName),FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
             full=Engine.BackupCore(s,x=>{},CancellationToken.None,out final,true,samples.Add);
         }
-        CopyProgress finished=samples.Last();
+        CopyProgress finished=samples.Last(sample=>sample.VerifyingFiles);
+        if(samples.First(sample=>sample.VerifyingFiles).WrittenBytes!=0 || samples.Last().Phase!="Завершаем резервную копию")
+            throw new Exception("Verification must report its own progress before commit");
         if(finished.Phase!="Проверка SHA-256" || finished.WrittenBytes!=full.Bytes ||
             finished.TotalBytes!=full.Bytes || finished.WrittenFiles!=full.Files.Count ||
             finished.TotalFiles!=full.Files.Count) throw new Exception("Incorrect final transfer counters");

@@ -63,13 +63,14 @@ def catalog_file(name):
             or re.fullmatch(r'(?:state|thread_history)_\d+\.sqlite', name.split('/')[-1], re.I))
 
 
-def read_volume(path, group, target=None, wanted=None):
+def read_volume(path, group, target=None, wanted=None, progress=None):
     regular(path)
+    processed = 0
     with zipfile.ZipFile(path) as archive:
         members = archive.infolist()
         if len(members) != len(group):
             raise ValueError('Неверный состав архива: ' + path.name)
-        for member, (name, entry) in zip(members, group):
+        for index, (member, (name, entry)) in enumerate(zip(members, group)):
             if member.filename != name or member.file_size != entry['Bytes']:
                 raise ValueError('Неверная запись архива: ' + name)
             if wanted is not None and name not in wanted:
@@ -83,8 +84,13 @@ def read_volume(path, group, target=None, wanted=None):
                     checksum.update(data)
                     if out is not None:
                         out.write(data)
+                    if progress:
+                        processed += len(data)
+                        progress(processed, index)
             if checksum.hexdigest() != entry['Sha256']:
                 raise ValueError('Ошибка проверки SHA-256: ' + name)
+            if progress:
+                progress(processed, index + 1)
             if dest is not None:
                 stamp = time.mktime(member.date_time + (0, 0, -1))
                 os.utime(dest, (stamp, stamp))
@@ -109,6 +115,23 @@ def run(req):
     else:
         raise ValueError('Неизвестная операция с архивом.')
     total = 0
+    done_bytes = done_files = 0
+    progress = None
+    if req.get('Progress'):
+        phase = 'Архивация и проверка SHA-256' if mode == 'pack' else 'Проверяем сохранённую копию'
+        all_bytes = sum(e['Bytes'] for e in manifest['Files'])
+        next_update = 0
+        def progress(size, files, force=False, compressing=False):
+            nonlocal next_update
+            now = time.monotonic()
+            if force or now >= next_update:
+                print('P ' + json.dumps(dict(Phase='Сжимаем файлы' if compressing else phase, VerifyingFiles=not compressing,
+                      Detail=('Файл '+str(done_files+files+1)+' из '+str(len(manifest['Files']))+' · '+str(size)+'%') if compressing else None,
+                      TotalFiles=len(manifest['Files']),
+                      TotalBytes=all_bytes, WrittenFiles=done_files+files, WrittenBytes=done_bytes+size)),
+                      file=sys.stderr, flush=True)
+                next_update = now + .2
+        progress(0, 0)
     wanted = {relative(e['Path']) for e in manifest['Files'] if catalog_file(relative(e['Path']))} if mode == 'catalog' else None
     for group in volumes(manifest['Files']):
         if wanted is not None and not any(name in wanted for name, _ in group):
@@ -127,17 +150,34 @@ def run(req):
                     pass
             if reused:
                 try:
-                    read_volume(path, group)
+                    read_volume(path, group, progress=progress)
                 except (ValueError, zipfile.BadZipFile, EOFError, OSError):
                     path.unlink()
-                else:
-                    total += path.stat().st_size
-                    continue
-            with zipfile.ZipFile(path, 'x', compression=zipfile.ZIP_DEFLATED, compresslevel=6, strict_timestamps=False) as archive:
-                for name, entry in group:
-                    archive.write(root / name, name)
-        read_volume(path, group, target if mode in ('unpack','catalog') else None, wanted)
+                    reused = False
+            if not reused:
+                with zipfile.ZipFile(path, 'x', compression=zipfile.ZIP_DEFLATED, compresslevel=6, strict_timestamps=False) as archive:
+                    for index, (name, entry) in enumerate(group):
+                        if not progress:
+                            archive.write(root / name, name)
+                            continue
+                        source = root / name
+                        info = zipfile.ZipInfo.from_file(source, name, strict_timestamps=False)
+                        info.compress_type = archive.compression
+                        info._compresslevel = archive.compresslevel
+                        written = 0
+                        with source.open('rb') as raw, archive.open(info, 'w') as compressed:
+                            while block := raw.read(BLOCK):
+                                compressed.write(block)
+                                written += len(block)
+                                progress(min(100, 100*written//max(1,info.file_size)), index, compressing=True)
+        if mode != 'pack' or not reused:
+            read_volume(path, group, target if mode in ('unpack','catalog') else None, wanted, progress)
+        if progress:
+            done_bytes += sum(e['Bytes'] for _, e in group)
+            done_files += len(group)
         total += path.stat().st_size
+    if progress:
+        progress(0, 0, force=True)
     return total
 
 

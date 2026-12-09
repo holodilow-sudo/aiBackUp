@@ -1,4 +1,6 @@
 import hashlib
+import contextlib
+import io
 import json
 from pathlib import Path
 import tempfile
@@ -38,6 +40,20 @@ class PointArchiveTest(unittest.TestCase):
         run(dict(Mode='unpack', Root=self.point, Target=self.target))
         self.assertEqual((self.target/self.name).read_bytes(), self.data)
         self.assertTrue((self.target/'work_01/Проект/Пустая').is_dir())
+
+    def test_verified_progress_for_new_and_reused_volumes(self):
+        for previous in (None, self.point):
+            folder=self.target/('new' if previous is None else 'reused')
+            folder.mkdir()
+            status=io.StringIO()
+            with contextlib.redirect_stderr(status):
+                run(dict(Mode='pack', Root=self.raw, Target=folder, Previous=previous, Progress=True))
+            samples=[json.loads(line[2:]) for line in status.getvalue().splitlines()]
+            self.assertEqual(samples[0]['WrittenBytes'],0)
+            self.assertEqual(samples[-1]['WrittenBytes'],len(self.data))
+            self.assertEqual(samples[-1]['WrittenFiles'],1)
+            (folder/'manifest.json').write_bytes((self.raw/'manifest.json').read_bytes())
+            self.assertGreater(run(dict(Mode='verify', Root=folder)),0)
 
     def test_corruption_rejected_and_damaged_baseline_rebuilt(self):
         with zipfile.ZipFile(self.volume, 'w') as archive:

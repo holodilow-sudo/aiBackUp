@@ -400,11 +400,15 @@ def apply(snap,req,report):
 def audit_backup(snap,req):
     if snap.issues:raise ValueError('Не удалось прочитать сохранённый каталог Codex.')
     sidebar=Sidebar(snap,snap.profile,include_incomplete=True)
+    material=Files.thread_material(snap,sidebar.chats.keys())
+    report=restore_reporter(req.get('Progress'))
     names=req.get('Names') or {}
     skipped=[]
     def missing(chats,projects):
-        files=Files(snap,snap.root,chats,projects,audit=True)
-        sources=files.selected_sources()
+        files=Files(snap,snap.root,chats,projects,audit=True,material=material)
+        # Traversing dependencies can discover missing targets. Without edges the
+        # workspace and attachment checks in Files already cover required paths.
+        sources=files.selected_sources() if snap.links or snap.manifest.get('Dependencies') else set()
         if files.missing:
             roots={Path(clean(p)) for project in projects.values() for p in project['Roots']}
             files.missing.difference_update(checked_images(chats,files.missing-roots,snap.check))
@@ -432,7 +436,8 @@ def audit_backup(snap,req):
     project_ids={c['Project'] for c in chats.values()}
     projects={k:p for k,p in sidebar.file_projects.items() if k in project_ids}
     if missing(chats,projects):
-        for tid,c in chats.items():
+        for i,(tid,c) in enumerate(chats.items()):
+            report('Проверяем состав чатов',Detail='Проверено чатов: '+str(i)+' из '+str(len(chats)))
             project=c['Project']
             for path in sorted(missing({tid:c},{project:projects[project]} if project in projects else {})):
                 skipped.append(dict(ChatId=tid,ChatTitle=c['Title'],Path=str(path),Reason='Источник отсутствует в копии'))

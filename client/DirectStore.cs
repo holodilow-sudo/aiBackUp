@@ -118,11 +118,11 @@ public static partial class DirectStore {
         public string Path;public Manifest Manifest;
         public bool? Verified;
     }
-    static bool VerifyScheduledPoint(Candidate point,Action<string> progress,CancellationToken ct){
+    static bool VerifyScheduledPoint(Candidate point,Action<string> progress,CancellationToken ct,Action<CopyProgress> report){
         if(point.Verified.HasValue)return point.Verified.Value;
         try{
             NoTreeLinks(point.Path);
-            Engine.Verify(point.Path,point.Manifest,ct);
+            Engine.VerifyWithProgress(point.Path,point.Manifest,ct,report);
             point.Verified=true;
         }catch(InvalidDataException ex){
             progress("Предыдущая копия повреждена. Сохраняем данные заново. "+ex.Message);
@@ -398,7 +398,7 @@ public static partial class DirectStore {
             PreviousFiles previous=null;
             if(s.ScheduledSlot!=null){
                 var existing=old.FirstOrDefault(x=>x.Manifest.ScheduledSlot==s.ScheduledSlot&&Same(x.Manifest.ClientId,s.ClientId));
-                if(existing!=null&&(!changesOnly||VerifyScheduledPoint(existing,progress,ct))){final=existing.Path;return existing.Manifest;}
+                if(existing!=null&&(!changesOnly||VerifyScheduledPoint(existing,progress,ct,report))){final=existing.Path;return existing.Manifest;}
                 var catalog=ScheduledChats.RefreshLegacySelection(ref s,ct);
                 if(changesOnly){
                     if(report!=null)report(new CopyProgress{Phase="Проверяем сохранённые копии · SHA-256"});
@@ -408,7 +408,7 @@ public static partial class DirectStore {
                             DateTimeOffset.Parse(x.Manifest.CreatedUtc)>=cutoff)){
                         foreach(var skip in point.Manifest.Skipped??new List<BackupSkip>())seen.Add(skip.ChatId??"@other");
                         var newest=point.Manifest.ScheduledVersions.Where(pair=>seen.Add(pair.Key)).ToArray();
-                        if(newest.Length>0&&VerifyScheduledPoint(point,progress,ct))
+                        if(newest.Length>0&&VerifyScheduledPoint(point,progress,ct,report))
                             foreach(var pair in newest)saved.Add(pair.Key,pair.Value);
                     }
                     if(report!=null)report(new CopyProgress{Phase="Сверяем историю и файлы чатов"});

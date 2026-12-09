@@ -9,10 +9,35 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'Discovery'))
 from restore_files import Files
 from restore_sidebar import Sidebar
 from restore_archive import digest
+import import_codex
 from import_codex import prepare_rollouts
 
 
 class AttachmentRestore(unittest.TestCase):
+    def test_partial_audit_indexes_material_once_and_preserves_chat_owners(self):
+        root=Path('C:/backup-test')
+        media=root/'codex'/'attachments'/'a'/'b'/'example.jpg'
+        chats={tid:dict(Title=tid, Files=[], History=[], Project=None, MetadataOnly=False,
+                        Paths=[str(root/('missing-'+tid+'.txt'))]) for tid in ('a','b')}
+        class CountIterations(dict):
+            passes=0
+            def __iter__(self):
+                self.passes+=1
+                return super().__iter__()
+        entries=CountIterations({media:{}})
+        snap=SimpleNamespace(root=root,profile=root/'codex',sources={},links={},entries=entries,
+                             directories=set(),issues=[],manifest={},saved=lambda p:None,
+                             original=lambda p:None,check=lambda p:p)
+        indexed=Files.thread_material(snap,chats.keys())
+        self.assertEqual(indexed,{'a':[media],'b':[media]})
+        entries.passes=0
+        self.addCleanup(setattr,import_codex,'Sidebar',import_codex.Sidebar)
+        import_codex.Sidebar=lambda *args,**kwargs: SimpleNamespace(chats=chats,file_projects={})
+        result=import_codex.audit_backup(snap,{})
+        self.assertEqual(entries.passes,1)
+        self.assertEqual({(i['ChatId'],Path(i['Path']).name) for i in result['Skipped']},
+                         {('a','missing-a.txt'),('b','missing-b.txt')})
+
     def test_fork_keeps_its_own_header_and_checks_inherited_headers(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()

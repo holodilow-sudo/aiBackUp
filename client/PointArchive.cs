@@ -14,8 +14,8 @@ internal static class PointArchive {
            !Path.GetFileName(path).StartsWith("archive-",StringComparison.Ordinal))throw new InvalidDataException("Недопустимая временная папка.");
         Directory.Delete(WindowsPath.Io(path),true);
     }
-    internal static long Run(string mode,string root,string target,string previous,CancellationToken token){
-        return Engine.ModuleCall<long>("point_archive.py",new {Mode=mode,Root=root,Target=target,Previous=previous},"Проверка ZIP-архива",token);
+    internal static long Run(string mode,string root,string target,string previous,CancellationToken token,Action<CopyProgress> report=null){
+        return Engine.ModuleCall<long>("point_archive.py",new {Mode=mode,Root=root,Target=target,Previous=previous,Progress=report!=null},"Проверка ZIP-архива",token,report);
     }
     internal static T WithFiles<T>(string point,Manifest manifest,bool catalog,CancellationToken token,Action<RestoreProgress> report,Func<string,T> read){
         if(manifest.Format==1)return read(point);

@@ -521,7 +521,7 @@ public sealed partial class MainForm {
         }
         bool copying=p!=null&&p.Phase=="Копирование";
         bool active=p!=null;
-        bool measurable=copying&&(p.TotalBytes>0||p.TotalFiles>0);
+        bool measurable=active&&(copying||p.VerifyingFiles)&&(p.TotalBytes>0||p.TotalFiles>0);
         bool recovered=completedRestoreStatus==currentState;
         int percent=recovered?100:0;
         if(measurable)percent=(int)Math.Min(100,p.TotalBytes>0?100d*p.WrittenBytes/p.TotalBytes:100d*p.WrittenFiles/p.TotalFiles);
@@ -530,7 +530,12 @@ public sealed partial class MainForm {
         string stage=p!=null?p.Phase:currentState=="Готово"?"Готово к копированию":currentState;
         Color color=recovered?Success:
             currentState.StartsWith("Ошибка")?Warning:Ice;
-        string details=measurable?String.Format("Скопировано {0}\r\nОсталось {1}",Volume(p.WrittenBytes),Volume(Math.Max(0,p.TotalBytes-p.WrittenBytes))):recovered?(completedRestoreHint??""):"";
+        string details=active?p.Detail??"":recovered?(completedRestoreHint??""):"";
+        if(copying&&measurable)details=String.Format("Скопировано {0}\r\nОсталось {1}",Volume(p.WrittenBytes),Volume(Math.Max(0,p.TotalBytes-p.WrittenBytes)));
+        else if(active){
+            if(p.VerifyingFiles)details=String.Format("Файлы: {0} из {1} · {2} из {3}",p.WrittenFiles,p.TotalFiles,Volume(p.WrittenBytes),Volume(p.TotalBytes));
+            details+=(details.Length==0?"":"\r\n")+"Время: "+backupClock.Elapsed.ToString(@"hh\:mm\:ss");
+        }
         if(p!=null&&!String.IsNullOrWhiteSpace(settings.BackupSelectionTitle))stage+=Environment.NewLine+settings.BackupSelectionTitle;
         readout.SetStatus(stage,details,color);
     }

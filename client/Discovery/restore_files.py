@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 import re
 import hashlib
+from itertools import chain
 from urllib.parse import unquote
 
 from chat_catalog import ATTACHMENT_PATH_FIELDS, document_references
@@ -16,7 +17,20 @@ ID_FIELDS={'id','session_id','sessionid','thread_id','threadid','parent_thread_i
 
 
 class Files:
-    def __init__(self, snap, workspace, selected, projects, audit=False):
+    @staticmethod
+    def thread_material(snap, chat_ids):
+        """Index profile material once, including older layouts with nested thread IDs."""
+        indexed = {}
+        chat_ids = set(chat_ids)
+        for stored in chain(snap.directories, snap.entries):
+            parts = stored.relative_to(snap.root).parts
+            if len(parts) < 3 or parts[0].casefold() != 'codex' or parts[1] not in ('attachments', 'generated_images', 'visualizations'):
+                continue
+            for tid in chat_ids.intersection(parts[1:]):
+                indexed.setdefault(tid, []).append(stored)
+        return indexed
+
+    def __init__(self, snap, workspace, selected, projects, audit=False, material=None):
         self.snap=snap
         self.workspace=workspace
         self.wanted=set()
@@ -72,10 +86,11 @@ class Files:
                 for path in c['Paths']:
                     self.want(path)
         # Include per-thread material, even when the app stored only a relative attachment reference.
-        for stored in {*snap.directories,*snap.entries}:
-            if under(stored,snap.profile) and any(part in selected for part in stored.relative_to(snap.profile).parts):
-                if stored.relative_to(snap.profile).parts[0] in ('attachments','generated_images','visualizations'):
-                    self.want(snap.original(stored))
+        if material is None:
+            material = self.thread_material(snap, selected.keys())
+        for tid in selected:
+            for stored in material.get(tid, ()):
+                self.want(snap.original(stored))
 
     def working_directory(self,path,chat):
         # Old archives can lack a cwd. Never create an empty surrogate for user data.

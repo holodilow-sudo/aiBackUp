@@ -63,11 +63,12 @@ public sealed partial class MainForm {
                         String.Join(Environment.NewLine,group.Select(s=>String.IsNullOrEmpty(s.Path)?s.Reason:s.Reason+" — "+s.Path))});
             }
             string summary=run.Status;
+            if(!String.IsNullOrEmpty(run.Warning))summary+=Environment.NewLine+run.Warning;
             if(run.ArchiveBytes.HasValue&&run.OriginalBytes.HasValue)
                 summary+=Environment.NewLine+"До сжатия: "+Volume(run.OriginalBytes.Value)+" · ZIP: "+Volume(run.ArchiveBytes.Value);
             if(run.CompleteChats!=null&&run.CompleteChats.Count>0)summary+=Environment.NewLine+Environment.NewLine+"Полностью скопированные чаты"+Environment.NewLine+String.Join(Environment.NewLine,run.CompleteChats);
             if(!String.IsNullOrEmpty(run.Point))summary+=Environment.NewLine+Environment.NewLine+run.Point;
-            list.Items.Add(new BackupRow{Text=date+"   ·   "+run.Status,Detail=summary,Warning=!String.IsNullOrEmpty(run.Error)});
+            list.Items.Add(new BackupRow{Text=date+"   ·   "+run.Status,Detail=summary,Warning=!String.IsNullOrEmpty(run.Error)||!String.IsNullOrEmpty(run.Warning)});
         }
     }
     internal static void ShowRestoreJournal(IWin32Window owner,bool backup=false){

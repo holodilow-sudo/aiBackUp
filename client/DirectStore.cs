@@ -398,7 +398,7 @@ public static partial class DirectStore {
             PreviousFiles previous=null;
             if(s.ScheduledSlot!=null){
                 var existing=old.FirstOrDefault(x=>x.Manifest.ScheduledSlot==s.ScheduledSlot&&Same(x.Manifest.ClientId,s.ClientId));
-                if(existing!=null&&(!changesOnly||VerifyScheduledPoint(existing,progress,ct,report))){final=existing.Path;return existing.Manifest;}
+                if(existing!=null&&VerifyScheduledPoint(existing,progress,ct,report)){final=existing.Path;return existing.Manifest;}
                 var catalog=ScheduledChats.RefreshLegacySelection(ref s,ct);
                 if(changesOnly){
                     if(report!=null)report(new CopyProgress{Phase="Проверяем сохранённые копии · SHA-256"});

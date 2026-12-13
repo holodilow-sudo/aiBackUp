@@ -1,5 +1,6 @@
 import hashlib
 import contextlib
+import errno
 import io
 import json
 from pathlib import Path
@@ -7,6 +8,7 @@ import tempfile
 import unittest
 import sys
 import zipfile
+import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'Discovery'))
 from point_archive import run
@@ -65,6 +67,44 @@ class PointArchiveTest(unittest.TestCase):
         run(dict(Mode='pack', Root=self.raw, Target=new, Previous=self.point))
         (new/'manifest.json').write_bytes((self.raw/'manifest.json').read_bytes())
         self.assertGreater(run(dict(Mode='verify', Root=new)), 0)
+
+    def test_deflate_damage_is_not_reused(self):
+        with zipfile.ZipFile(self.volume) as archive:
+            member = archive.infolist()[0]
+            start = member.header_offset + 30 + len(member.filename.encode('utf-8')) + len(member.extra)
+        data = bytearray(self.volume.read_bytes())
+        data[start] |= 6  # Invalid DEFLATE block, with the ZIP directory and length intact.
+        self.volume.write_bytes(data)
+        with self.assertRaises((zlib.error, zipfile.BadZipFile)):
+            run(dict(Mode='verify', Root=self.point))
+        with contextlib.redirect_stderr(io.StringIO()):
+            run(dict(Mode='pack', Root=self.raw, Target=self.target, Previous=self.point, Progress=True))
+        (self.target/'manifest.json').write_bytes((self.raw/'manifest.json').read_bytes())
+        self.assertGreater(run(dict(Mode='verify', Root=self.target)), 0)
+        self.assertEqual(self.volume.read_bytes(), data)
+
+    def test_out_of_space_during_streaming_write(self):
+        original = zipfile._ZipWriteFile.write
+
+        def fail_after_write(stream, data):
+            original(stream, data)
+            raise OSError(errno.ENOSPC, 'disk full')
+
+        try:
+            zipfile._ZipWriteFile.write = fail_after_write
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(OSError) as exc:
+                run(dict(Mode='pack', Root=self.raw, Target=self.target, Progress=True, Inventory=True))
+            self.assertEqual(exc.exception.errno, errno.ENOSPC)
+        finally:
+            zipfile._ZipWriteFile.write = original
+        self.assertGreater(run(dict(Mode='verify', Root=self.point)), 0)
+        retry = self.target/'retry'
+        retry.mkdir()
+        with contextlib.redirect_stderr(io.StringIO()):
+            index = run(dict(Mode='pack', Root=self.raw, Target=retry, Progress=True, Inventory=True))
+        volume = next((retry/'archives').glob('*.zip'))
+        info = volume.stat()
+        self.assertEqual(index, {volume.name: [info.st_size, info.st_mtime_ns // 100]})
 
     def test_unrelated_zip_member_cannot_escape(self):
         with zipfile.ZipFile(self.volume, 'w') as archive:

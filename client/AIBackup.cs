@@ -90,10 +90,18 @@ public static class Json {
             return Serializer().Deserialize<T>(reader.ReadToEnd());
     }
     public static void Write(string p,object o) {
+        WriteBytes(p,Encoding.UTF8.GetBytes(Serializer().Serialize(o)));
+    }
+    internal static string WriteHashed(string path,object value){
+        byte[] bytes=Encoding.UTF8.GetBytes(Serializer().Serialize(value));
+        WriteBytes(path,bytes);
+        using(var hash=SHA256.Create())return BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
+    }
+    static void WriteBytes(string p,byte[] bytes) {
         Directory.CreateDirectory(WindowsPath.Io(Path.GetDirectoryName(p)));
         string tmp=p+"."+Guid.NewGuid().ToString("N")+".tmp";
         try {
-            File.WriteAllText(WindowsPath.Io(tmp),Serializer().Serialize(o),new UTF8Encoding(false));
+            File.WriteAllBytes(WindowsPath.Io(tmp),bytes);
             if(!MoveFileEx(WindowsPath.Io(tmp),WindowsPath.Io(p),0x1 | 0x8))
                 throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Не удалось обновить " + p);
         } finally { if(File.Exists(WindowsPath.Io(tmp))) File.Delete(WindowsPath.Io(tmp)); }
@@ -104,6 +112,7 @@ public sealed class SourceInfo { public string Label; public string Original; pu
 public sealed class RestoreDependency { public string From,To; }
 public sealed class BackupLink { public string Path,Target,External,Kind; }
 public sealed class Manifest {
+    internal string CleanupWarning;
     public long ArchiveBytes;
     public bool? HasSavedChats;
     public List<BackupSkip> Skipped=new List<BackupSkip>();
@@ -573,16 +582,24 @@ public static partial class Engine {
                 if(safe.Length>0)final=Path.Combine(baseDir,name.Insert(suffix,"_"+safe));
             }else m.Title=m.Sources.All(x=>x.Label=="chatgpt_exports")?"Экспорты ChatGPT":"Файлы и настройки";
             if(m.Skipped.Count>0)m.Title+=" · с пропусками";
-            Json.Write(manifestFile,m);
+            Dictionary<string,long[]> inventory=null;
             if(snapshotRoot!=null){
+                Json.Write(manifestFile,m);
                 publish("Архивация и проверка SHA-256");
-                m.ArchiveBytes=PointArchive.Run("pack",partial,outgoing,previous==null?null:previous.ArchiveRoot,ct,report);
+                inventory=PointArchive.Pack(partial,outgoing,previous==null?null:previous.ArchiveRoot,ct,report);
+                m.ArchiveBytes=inventory.Values.Sum(info=>info[0]);
                 m.Format=2;
-                Json.Write(Path.Combine(outgoing,"manifest.json"),m);
             }
+            string publishedManifest=Path.Combine(outgoing,"manifest.json");
+            string expected=Json.WriteHashed(publishedManifest,m);
             CheckCancel(ct);
             if(report!=null)report(new CopyProgress{Phase="Завершаем резервную копию"});
-            Json.Write(Path.Combine(outgoing,"complete.json"),new {ManifestSha256=Hash(Path.Combine(outgoing,"manifest.json")),CompletedUtc=DateTime.UtcNow.ToString("o")});
+            CheckCancel(ct);
+            if(Hash(publishedManifest)!=expected)throw new IOException("Описание копии изменилось при записи. Повторите копирование.");
+            if(inventory!=null)PointArchive.CheckVolumes(outgoing,inventory,ct);
+            CheckCancel(ct);
+            Json.Write(Path.Combine(outgoing,"complete.json"),new {ManifestSha256=expected,CompletedUtc=DateTime.UtcNow.ToString("o")});
+            CheckCancel(ct);
             Directory.Move(WindowsPath.Io(outgoing),WindowsPath.Io(final));
             return m;
         } catch(Exception failure) {
@@ -590,7 +607,7 @@ public static partial class Engine {
             try {File.WriteAllText(WindowsPath.Io(Path.Combine(outgoing,"INCOMPLETE.txt")),"Незавершённая копия. Не использовать для восстановления."+Environment.NewLine+failure.Message);} catch {}
             throw;
         }finally{
-            if(snapshotRoot!=null)PointArchive.RemoveStage(partial);
+            if(snapshotRoot!=null)m.CleanupWarning=PointArchive.CleanupBackupStage(partial);
             foreach(string temp in stagedChatFiles){
                 try{File.Delete(WindowsPath.Io(temp));}
                 catch(IOException){}catch(UnauthorizedAccessException){}
@@ -640,14 +657,27 @@ public static partial class Engine {
     public static Manifest ReadComplete(string snapshot) {
         string digest;return ReadComplete(snapshot,out digest);
     }
+    static T ReadMetadata<T>(string path){
+        try{return Json.Read<T>(path);}
+        catch(Exception ex){
+            // JavaScriptSerializer can wrap conversion errors in a plain Exception.
+            Exception cause=ex.GetBaseException();
+            if(!(cause is FormatException||cause is OverflowException||cause is InvalidCastException))throw;
+            throw new InvalidDataException("Неверное значение в описании копии: "+Path.GetFileName(path),ex);
+        }
+    }
     internal static Manifest ReadComplete(string snapshot,out string digest) {
-        var complete=Json.Read<Dictionary<string,object>>(Path.Combine(snapshot,"complete.json"));
+        var complete=ReadMetadata<Dictionary<string,object>>(Path.Combine(snapshot,"complete.json"));
         digest=Hash(Path.Combine(snapshot,"manifest.json"));
         object expected;
         if(complete==null||!complete.TryGetValue("ManifestSha256",out expected)||!String.Equals(expected as string,digest,StringComparison.Ordinal))
             throw new InvalidDataException("Повреждён манифест копии.");
-        var m=Json.Read<Manifest>(Path.Combine(snapshot,"manifest.json"));
-        if(m==null||(m.Format!=1&&m.Format!=2)) throw new InvalidDataException("Неподдерживаемый формат копии.");return m;
+        var m=ReadMetadata<Manifest>(Path.Combine(snapshot,"manifest.json"));
+        if(m==null||(m.Format!=1&&m.Format!=2)) throw new InvalidDataException("Неподдерживаемый формат копии.");
+        if(m.Files==null||m.Files.Any(f=>f==null||String.IsNullOrWhiteSpace(f.Path)||f.Bytes<0)||
+           m.Directories==null||(m.Skipped!=null&&m.Skipped.Any(skip=>skip==null)))
+            throw new InvalidDataException("Некорректный список файлов резервной копии.");
+        return m;
     }
     static T LinkTool<T>(string mode,object data){
         return ModuleCall<T>("links.py "+mode,data,"Обработка ссылок");
@@ -811,6 +841,7 @@ public static class Sqlite {
                 var clock=Stopwatch.StartNew(); int rc;
                 do { ct.ThrowIfCancellationRequested();if(clock.Elapsed.TotalMinutes>5)throw new IOException("Превышено время SQLite snapshot: "+source);rc=sqlite3_backup_step(b,256);
                     if(rc==5||rc==6){if(clock.Elapsed.TotalSeconds>5)throw new SourceUnavailable("База данных занята другим процессом");Thread.Sleep(100);}
+                    else if((rc&255)==11||(rc&255)==26)throw new SourceUnavailable("Исходная база SQLite повреждена или имеет неподдерживаемый формат");
                     else if(rc!=0&&rc!=101) throw new IOException("SQLite backup: "+Error(dst));
                 } while(rc!=101);
                 int finish=sqlite3_backup_finish(b);b=IntPtr.Zero;if(finish!=0)throw new IOException(Error(dst));
@@ -918,6 +949,7 @@ public sealed partial class MainForm:Form {
                 }else if(m!=null){
                     var issues=new List<string>();
                     if(m.Skipped!=null&&m.Skipped.Count>0)issues.Add("Есть пропуски. Подробности — в журнале копирования.");
+                    if(m.CleanupWarning!=null)issues.Add(m.CleanupWarning);
                     if(journalError!=null)issues.Add(journalError);
                     if(m.ScheduledVersions==null&&copy.IncludeCodex&&!m.Sources.Any(source=>source.Label=="codex"))
                         issues.Add("Выбранная папка профиля Codex недоступна.");

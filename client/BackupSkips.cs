@@ -5,17 +5,19 @@ using System.Linq;
 
 namespace AIBackup {
 internal sealed class BackupRun {
-    public string WhenUtc,Status,Point,Error;
+    public string WhenUtc,Status,Point,Error,Warning;
     public long? OriginalBytes,ArchiveBytes;
     public List<string> CompleteChats;
     public List<BackupSkip> Skipped;
     internal static string Folder {get{return Path.Combine(Settings.Home,"backup-log");}}
     internal static void Save(Manifest result,string point,string error){
         var skipped=result==null?new List<BackupSkip>():result.Skipped??new List<BackupSkip>();
-        var run=new BackupRun{WhenUtc=DateTime.UtcNow.ToString("o"),Point=point,Error=error,Skipped=skipped,
+        string warning=result==null?null:result.CleanupWarning;
+        var run=new BackupRun{WhenUtc=DateTime.UtcNow.ToString("o"),Point=point,Error=error,Warning=warning,Skipped=skipped,
             CompleteChats=result==null?null:result.ChatTitles,
             OriginalBytes=result==null?(long?)null:result.Bytes,ArchiveBytes=result!=null&&result.Format==2?(long?)result.ArchiveBytes:null,
-            Status=!String.IsNullOrEmpty(error)?error:skipped.Count==0?"Скопировано без ошибок":"Копирование завершено с пропусками"};
+            Status=!String.IsNullOrEmpty(error)?error:skipped.Count>0?"Копирование завершено с пропусками":
+                warning!=null?"Копия сохранена. Есть предупреждение":"Скопировано без ошибок"};
         Json.Write(Path.Combine(Folder,DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffffff")+"_"+Guid.NewGuid().ToString("N")+".json"),run);
     }
 }

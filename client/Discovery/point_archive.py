@@ -8,6 +8,7 @@ import stat
 import sys
 import time
 import zipfile
+import zlib
 from contextlib import nullcontext
 
 from links import child, io_path
@@ -115,6 +116,7 @@ def run(req):
     else:
         raise ValueError('Неизвестная операция с архивом.')
     total = 0
+    inventory = {} if mode == 'pack' and req.get('Inventory') else None
     done_bytes = done_files = 0
     progress = None
     if req.get('Progress'):
@@ -151,7 +153,7 @@ def run(req):
             if reused:
                 try:
                     read_volume(path, group, progress=progress)
-                except (ValueError, zipfile.BadZipFile, EOFError, OSError):
+                except (ValueError, zipfile.BadZipFile, zlib.error, NotImplementedError, EOFError, OSError):
                     path.unlink()
                     reused = False
             if not reused:
@@ -175,10 +177,13 @@ def run(req):
         if progress:
             done_bytes += sum(e['Bytes'] for _, e in group)
             done_files += len(group)
-        total += path.stat().st_size
+        info = path.stat()
+        total += info.st_size
+        if inventory is not None:
+            inventory[path.name] = [info.st_size, info.st_mtime_ns // 100]
     if progress:
         progress(0, 0, force=True)
-    return total
+    return inventory if inventory is not None else total
 
 
 def prepare_selected(root, stage, entries, paths):

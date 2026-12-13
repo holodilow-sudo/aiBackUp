@@ -485,7 +485,7 @@ def run(req):
 
 if __name__=='__main__':
     try:
-        print(json.dumps(run(json.load(sys.stdin)),ensure_ascii=True))
+        print(json.dumps(run(json.load(sys.stdin.buffer)),ensure_ascii=True))
     except Exception as exc:
         print(json.dumps(str(exc),ensure_ascii=True))
         sys.exit(1)

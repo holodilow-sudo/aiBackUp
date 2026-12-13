@@ -49,8 +49,8 @@ public sealed partial class MainForm {
             process.BeginErrorReadLine();
             var data=new {Root=path,Hash=point.Id,Storage=storage,ArchiveRoot=manifest.Format==2?snapshot:null,
                 Mode=mode,Kind=kind,Key=key,Decisions=decisions,Parent=parent??(mode=="apply"?RestoreParent(settings.CodexHome,storage):null),Home=settings.CodexHome,Progress=report!=null};
-            string json=System.Text.RegularExpressions.Regex.Replace(Json.Serializer().Serialize(data),@"[^\u0000-\u007f]",m=>"\\u"+((int)m.Value[0]).ToString("x4"));
-            process.StandardInput.Write(json);process.StandardInput.Close();process.WaitForExit();
+            DiscoveryRuntime.SendRequest(process,data);
+            process.WaitForExit();
             if(process.ExitCode!=0){
                 string reason=output.Result.Trim();
                 throw new IOException(reason.StartsWith("\"")?Json.Serializer().Deserialize<string>(reason):"Ошибка модуля восстановления. "+error.ToString().Trim());

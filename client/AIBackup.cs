@@ -701,8 +701,8 @@ public static partial class Engine {
                 error.AppendLine(line);
             };
             process.BeginErrorReadLine();
-            string json=System.Text.RegularExpressions.Regex.Replace(Json.Serializer().Serialize(data),@"[^\u0000-\u007f]",match=>"\\u"+((int)match.Value[0]).ToString("x4"));
-            process.StandardInput.Write(json);process.StandardInput.Close();process.WaitForExit();
+            DiscoveryRuntime.SendRequest(process,data);
+            process.WaitForExit();
             token.ThrowIfCancellationRequested();
             if(process.ExitCode!=0)throw new IOException(operation+": "+(output.Result.Trim().Length==0?error.ToString():Json.Serializer().Deserialize<string>(output.Result)));
             return Json.Serializer().Deserialize<T>(output.Result);

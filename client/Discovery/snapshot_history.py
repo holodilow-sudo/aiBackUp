@@ -41,7 +41,7 @@ def snapshot(request):
 
 if __name__ == '__main__':
     try:
-        print(json.dumps(snapshot(json.load(sys.stdin))))
+        print(json.dumps(snapshot(json.load(sys.stdin.buffer))))
     except sqlite3.OperationalError as error:
         if (getattr(error,'sqlite_errorcode',0)&255) in (sqlite3.SQLITE_BUSY,sqlite3.SQLITE_LOCKED,sqlite3.SQLITE_CANTOPEN):
             print('false')  # The native snapshot distinguishes its input and output failures.

@@ -5,6 +5,14 @@ using System.IO.Compression;
 
 namespace AIBackup {
 internal static class DiscoveryRuntime {
+    internal static void SendRequest(Process process,object data){
+        // Keep paths representable on legacy code pages. The Python readers
+        // decode raw bytes so that JSON also handles the console writer's BOM.
+        string json=System.Text.RegularExpressions.Regex.Replace(Json.Serializer().Serialize(data),
+            @"[^\u0000-\u007f]",m=>"\\u"+((int)m.Value[0]).ToString("x4"));
+        using(var writer=process.StandardInput)writer.Write(json);
+    }
+
     // The embedded Windows Python distribution includes native libraries that
     // need real filenames. Each scan or link operation owns its directory.
     internal static T Run<T>(string arguments, Func<Process,T> readResult, bool redirectInput=false) {

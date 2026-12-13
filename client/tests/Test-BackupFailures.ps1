@@ -2,6 +2,8 @@
 param([string]$Exe=(Join-Path $PSScriptRoot '..\..\Ai BackUp.exe'))
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
+# Simulate a host whose default redirected stdin writer emits a UTF-8 BOM.
+[Console]::InputEncoding=[Text.Encoding]::UTF8
 $asm=[Reflection.Assembly]::LoadFrom((Resolve-Path -LiteralPath $Exe).Path)
 $scratch=[IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
 $dir=Join-Path $scratch ('abqa-'+[guid]::NewGuid().ToString('N'))

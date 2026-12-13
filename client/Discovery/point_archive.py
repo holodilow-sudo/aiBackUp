@@ -199,7 +199,7 @@ def prepare_selected(root, stage, entries, paths):
 
 if __name__ == '__main__':
     try:
-        print(json.dumps(run(json.load(sys.stdin))))
+        print(json.dumps(run(json.load(sys.stdin.buffer))))
     except Exception as error:
         print(json.dumps(str(error)))
         sys.exit(1)

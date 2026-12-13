@@ -462,7 +462,7 @@ def backup_workspaces(request):
 if __name__=='__main__':
     import sys
     try:
-        print(json.dumps(backup_workspaces(json.load(sys.stdin))))
+        print(json.dumps(backup_workspaces(json.load(sys.stdin.buffer))))
     except Exception as error:
         print(json.dumps(str(error)))
         sys.exit(1)

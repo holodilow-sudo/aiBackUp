@@ -206,7 +206,7 @@ def restore(data):
 
 if __name__ == "__main__":
     try:
-        data=json.loads(sys.stdin.buffer.read().decode("utf-8-sig"))
+        data=json.load(sys.stdin.buffer)
         if sys.argv[1]=='capture_available':
             skipped=[]
             print(json.dumps(dict(Links=capture(data,skipped),Skipped=skipped)))

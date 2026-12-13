@@ -93,7 +93,7 @@ def versions(request):
 
 if __name__ == '__main__':
     try:
-        print(json.dumps({'Versions':versions(json.load(sys.stdin))}))
+        print(json.dumps({'Versions':versions(json.load(sys.stdin.buffer))}))
     except Exception as error:
         print(json.dumps(str(error)))
         sys.exit(1)

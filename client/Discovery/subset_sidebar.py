@@ -61,7 +61,7 @@ def select(state, ids, projects, home):
 
 if __name__ == '__main__':
     try:
-        job = json.load(sys.stdin)
+        job = json.load(sys.stdin.buffer)
         source = Path(job['Source'])
         state = json.loads(Path(io_path(source)).read_bytes())
         sidebar_spaces.read_live(state, source.parent)

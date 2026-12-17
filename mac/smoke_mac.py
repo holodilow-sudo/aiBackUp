@@ -5,17 +5,23 @@ import tempfile
 import time
 
 from PySide6.QtWidgets import QCalendarWidget
-from PySide6.QtCore import QDate
+from PySide6.QtCore import QDate,QTimer,QEventLoop
 from widgets_mac import Picker
 import engine_mac as e
 
 
 def run(app,w):
     def wait(ms):
-        end=time.perf_counter()+ms/1000
-        while time.perf_counter()<end:
-            app.processEvents()
-            time.sleep(.005)
+        loop=QEventLoop()
+        QTimer.singleShot(ms,loop.quit)
+        loop.exec()
+    def settle(visible):
+        for i in range(60):
+            wait(60)
+            if w.slide.state()==w.slide.State.Stopped and w.panel.isVisible()==visible and w.width()==w.target_width:
+                if not visible or w.panel.mapTo(w,w.panel.rect().topRight()).x()<w.width():return
+        raise AssertionError(f'panel={w.panel.isVisible()} actual={w.width()} target={w.target_width} '
+                             f'screen={w.screen().availableGeometry()} control={w.calendar.isChecked()} animation={w.slide.state()}')
     def grab(obj,name):
         wait(250)
         assert obj.isVisible()
@@ -27,8 +33,8 @@ def run(app,w):
         assert Path(restore_records.__file__).with_name('history-template.sql').is_file()
         grab(w,'main')
         w.calendar.click()
-        wait(390)
-        assert w.panel.isVisible() and w.width()==1192
+        settle(True)
+        assert w.width()>860
         w.panel.findChild(QCalendarWidget).clicked.emit(QDate.currentDate())
         w.cfg['bydate']=True
         for b in w.panel.findChildren(type(w.calendar)):
@@ -37,7 +43,7 @@ def run(app,w):
         assert w.dark
         grab(w,'schedule')
         w.calendar.click()
-        wait(350)
+        settle(False)
         w.theme_button.click()
         assert not w.panel.isVisible() and w.width()==860
         assert any('ChatGPT' in a.text() for a in w.menu.actions())

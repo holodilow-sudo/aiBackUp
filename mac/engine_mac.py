@@ -93,7 +93,10 @@ def manifest(root):
 
 def points(root, errors=None):
     records=[]
-    for base,dirs,files in os.walk(require_store(root),followlinks=False):
+    def problem(exc):
+        if errors is not None:errors.append(str(exc))
+        else:raise exc
+    for base,dirs,files in os.walk(require_store(root),followlinks=False,onerror=problem):
         dirs[:]=[d for d in dirs if not d.startswith(('.ai-part-', '.Trash','@Recycle','@Recently'))]
         if 'complete.json' not in files or 'manifest.json' not in files:
             continue
@@ -102,6 +105,7 @@ def points(root, errors=None):
         try:
             data,sha=manifest(path)
             stamp=local_date(data['CreatedUtc'])
+            data['Titles']=data.get('Titles') or data.get('ChatTitles') or ([data['Title']] if data.get('Title') else [])
             records.append(dict(path=path,sha=sha,stamp=stamp,**{k:data.get(k) for k in (
                 'CreatedUtc','Computer','User','Kind','Format','Titles','Versions','Skipped','Bytes')}))
         except (ValueError,TypeError,KeyError,OSError) as exc:

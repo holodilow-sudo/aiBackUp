@@ -6,6 +6,8 @@ from pathlib import Path
 import platform
 import plistlib
 import re
+import ssl
+import certifi
 import subprocess
 import sys
 import tempfile
@@ -66,7 +68,8 @@ def version(tag):
 
 
 def latest():
-    with urllib.request.urlopen('https://api.github.com/repos/'+REPO+'/releases?per_page=50',timeout=12) as src:
+    with urllib.request.urlopen('https://api.github.com/repos/'+REPO+'/releases?per_page=50',timeout=12,
+                                context=ssl.create_default_context(cafile=certifi.where())) as src:
         releases=json.load(src)
     name='AiBackUp-Mac-'+platform.machine()+'.zip'
     for r in sorted(releases,key=lambda x:version(x['tag_name']),reverse=True):
@@ -85,7 +88,8 @@ def update(release,progress):
     h=hashlib.sha256()
     with tempfile.TemporaryDirectory(dir=target) as temp:
         file=Path(temp)/name
-        with urllib.request.urlopen(f'{SITE}/releases/download/{tag}/{name}',timeout=35) as data,file.open('xb') as f:
+        with urllib.request.urlopen(f'{SITE}/releases/download/{tag}/{name}',timeout=35,
+                                    context=ssl.create_default_context(cafile=certifi.where())) as data,file.open('xb') as f:
             length=int(data.headers.get('Content-Length',0))
             while chunk:=data.read(1024**2):
                 f.write(chunk)

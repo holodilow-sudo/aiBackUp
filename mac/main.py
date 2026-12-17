@@ -136,6 +136,7 @@ class Window(QWidget):
         body.setSpacing(14)
         outer.addLayout(body)
         front=QWidget()
+        self.front_area=front
         front.setFixedWidth(820)
         body.addWidget(front)
         side=QVBoxLayout(front)
@@ -184,7 +185,16 @@ class Window(QWidget):
         self.slide.setDuration(230)
         self.slide.setEasingCurve(QEasingCurve.InOutCubic)
         self.slide.valueChanged.connect(lambda n:self.setFixedWidth(int(n)))
-        self.slide.finished.connect(lambda:self.panel.setVisible(self.calendar.isChecked()))
+        self.target_width=860
+        self.slide.finished.connect(self.finish_slide)
+
+    def finish_slide(self):
+        self.panel.setVisible(self.calendar.isChecked())
+        self.setFixedWidth(self.target_width)
+        if not self.calendar.isChecked():
+            self.front_area.setFixedWidth(820)
+            self.status.setFixedWidth(218)
+            self.render_last()
 
     def make_menu(self):
         menu=self.menu
@@ -239,15 +249,19 @@ class Window(QWidget):
         w=1192 if on else 860
         if on:
             bounds=self.screen().availableGeometry()
+            w=max(1000,min(w,bounds.width()-4))
+            self.front_area.setFixedWidth(w-372)
+            self.status.setFixedWidth(218-(1192-w)//2)
+            if w<1130:self.last.setText(self.cfg.get('last','Копий пока нет'))
             if self.x()+w>bounds.right():self.move(max(bounds.left(),bounds.right()-w),self.y())
             self.panel.show()
+        self.target_width=w
         if animate:
             self.slide.setStartValue(self.width())
             self.slide.setEndValue(w)
             self.slide.start()
         else:
-            self.setFixedWidth(w)
-            self.panel.setVisible(on)
+            self.finish_slide()
 
     def theme(self,dark):
         self.dark=dark
@@ -389,6 +403,7 @@ class Window(QWidget):
 
     def complete(self,obj):
         f,done,kind=obj
+        with self.mutex:self.note=None
         self.busy=False
         for w in [self.create,self.recover,self.speed,self.panel,self.calendar,*self.stores,*self.locked]:w.setEnabled(True)
         self.tray.setIcon(icon(self.dark))
@@ -398,6 +413,7 @@ class Window(QWidget):
             done(f.result())
         except InterruptedError:self.details('Операция отменена')
         except Exception as exc:
+            if kind==BACK:self.last_check=time.monotonic()+285
             msg=str(exc) or type(exc).__name__
             if isinstance(exc,PermissionError):msg='Нет доступа. Проверьте разрешения macOS для выбранной папки.'
             if kind:self.record(kind,dict(status='Ошибка · '+msg,warnings=[str(exc)]),True)
@@ -426,7 +442,9 @@ class Window(QWidget):
         self.last_check=time.monotonic()
         self.probe()
         slot=e.due(self.cfg,dt.datetime.now())
-        if slot and self.storage():self.backup(self.cfg['choice'],slot)
+        if slot:
+            if self.storage():self.backup(self.cfg['choice'],slot)
+            else:self.details('Для запуска по расписанию выберите папку хранения.')
 
     def record(self,kind,value,error=False):
         value['date']=dt.datetime.now().strftime('%d.%m.%Y %H:%M:%S')

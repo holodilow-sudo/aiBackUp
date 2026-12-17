@@ -66,6 +66,7 @@ internal static class StorageLogin {
         return true;
     }
     internal static void Verify(string path,bool allowSaved){
+        if(StorageLocation.Kind(path)==1&&StorageLocation.GooglePage(path))throw new ArgumentException(StorageLocation.GoogleDriveHelp);
         try{DirectStore.ProbeAvailability(path);}
         catch(Exception ex){
             if(!allowSaved||StorageLocation.Kind(path)==0||
@@ -74,6 +75,7 @@ internal static class StorageLogin {
         }
     }
     internal static void Authenticate(string path,string user,string secret,bool remember){
+        if(StorageLocation.Kind(path)==1&&StorageLocation.GooglePage(path))throw new ArgumentException(StorageLocation.GoogleDriveHelp);
         if(user.Length==0&&secret.Length==0){Verify(path,true);return;}
         if(user.Length==0||secret.Length==0)throw new ArgumentException("Введите логин и пароль либо оставьте оба поля пустыми для текущего подключения.");
         if(StorageLocation.Kind(path)==0)throw new ArgumentException("Вход в папку синхронизации выполняется в облачном клиенте. Для входа здесь укажите HTTPS-адрес WebDAV.");

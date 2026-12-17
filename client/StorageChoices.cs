@@ -66,7 +66,7 @@ public sealed partial class MainForm {
             string detail=next>0?StorageLocation.Display(Path):next<0?"Нет доступа":"Проверяем доступ…";
             string hint=AccessibleName+". "+(active?"Выбрано. ":"")+(next>0?"Доступ подтверждён. ":"")+
                 (Path.Length>0?StorageLocation.Display(Path)+". ":"")+(problem==null?"":problem+". ")+
-                (Index!=0?"Нажмите для входа.":active||next!=1?"Нажмите для настройки.":"Нажмите для выбора.");
+                (Index==1?"Выбрать облачную папку.":Index==2?"Нажмите для входа.":active||next!=1?"Нажмите для настройки.":"Нажмите для выбора.");
             if(hint!=AccessibleDescription){AccessibleDescription=hint;hints.SetToolTip(this,hint);}
             if(next!=status||line!=detail||selected!=active){status=next;selected=active;line=detail;Invalidate();}
         }

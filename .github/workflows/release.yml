@@ -24,6 +24,8 @@ jobs:
           & ./client/tests/Test-Update.ps1
           & "$env:SystemRoot/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -STA -File ./client/tests/Test-TransferGuide.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Transfer guide tests failed' }
+          & "$env:SystemRoot/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -STA -File ./client/tests/Test-CloudFolder.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Cloud folder tests failed' }
           & "$env:SystemRoot/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -STA -File ./client/tests/Test-BackupFailures.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Backup failure tests failed' }
           $dest = Join-Path $env:RUNNER_TEMP 'ai-backup-self-test'

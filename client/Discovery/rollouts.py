@@ -1,5 +1,6 @@
 import ctypes as ct
 import io
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -56,7 +57,7 @@ class ZstdReader(io.RawIOBase):
 
 
 def open_rollout(path):
-    if path.suffix.lower()=='.zst' and __import__('os').name!='nt':
+    if path.suffix.lower()=='.zst' and os.name!='nt':
         import zstandard
         return zstandard.open(path, 'rb')
     return io.BufferedReader(ZstdReader(path),131072) if path.suffix.lower()=='.zst' else path.open('rb')

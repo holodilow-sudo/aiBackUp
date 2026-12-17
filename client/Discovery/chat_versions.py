@@ -28,9 +28,9 @@ def versions(request):
         physical = io_path(path)
         info = os.lstat(physical)
         h = hashlib.sha256()
-        if info.st_reparse_tag in (stat.IO_REPARSE_TAG_SYMLINK,stat.IO_REPARSE_TAG_MOUNT_POINT):
+        if stat.S_ISLNK(info.st_mode) or (os.name=='nt' and info.st_reparse_tag in (stat.IO_REPARSE_TAG_SYMLINK,stat.IO_REPARSE_TAG_MOUNT_POINT)):
             add(h, ['link', os.readlink(physical)])
-        elif info.st_reparse_tag & 0x20000000:
+        elif getattr(info,'st_reparse_tag',0) & 0x20000000:
             raise ValueError('Неподдерживаемый тип ссылки: '+path)
         elif stat.S_ISDIR(info.st_mode):
             add(h, 'directory')
@@ -38,6 +38,8 @@ def versions(request):
                 child = os.path.join(path, name)
                 if os.path.normcase(child) not in excluded:
                     add(h, [name, content(child)])
+        elif not stat.S_ISREG(info.st_mode):
+            raise PermissionError('Неподдерживаемый тип файла: '+str(path))
         else:
             add(h, 'file')
             with open(physical, 'rb') as stream:

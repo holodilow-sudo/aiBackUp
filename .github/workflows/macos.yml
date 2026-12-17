@@ -29,3 +29,12 @@ jobs:
           python -m pip install -r mac/requirements.txt
           python -c "import platform, zstandard, PySide6, import_codex; assert platform.machine() == '$ARCH'"
           python -m unittest discover -s client/tests -p test_chatgpt_import.py
+      - name: Test backup and restore with two temporary Codex profiles
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/fixture" @openai/codex@0.178.0
+          export PATH="$RUNNER_TEMP/fixture/node_modules/.bin:$PATH"
+          if ! python -u mac/test_mac.py 2>&1 | tee "$RUNNER_TEMP/report"; then
+            tail -35 "$RUNNER_TEMP/report" | while read -r line; do echo "::error::$line"; done
+            exit 1
+          fi

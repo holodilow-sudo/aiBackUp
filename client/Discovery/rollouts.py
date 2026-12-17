@@ -56,4 +56,7 @@ class ZstdReader(io.RawIOBase):
 
 
 def open_rollout(path):
+    if path.suffix.lower()=='.zst' and __import__('os').name!='nt':
+        import zstandard
+        return zstandard.open(path, 'rb')
     return io.BufferedReader(ZstdReader(path),131072) if path.suffix.lower()=='.zst' else path.open('rb')

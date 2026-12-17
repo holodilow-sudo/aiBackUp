@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import hashlib
 import json
+import os
 import sys
 import uuid
 import zipfile
@@ -41,7 +42,7 @@ class Point:
         self.work = self.root/'work_01'
         self.work.mkdir()
         # Stable virtual source names for matching chat links, never read from the PC.
-        self.original = Path('C:/AiBackUp-ChatGPT')
+        self.original = Path('C:/AiBackUp-ChatGPT' if os.name=='nt' else '/AiBackUp-ChatGPT')
         self.project = ident('local-project')
         self.index = []
         self.assignments = {}

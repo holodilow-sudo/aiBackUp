@@ -4,7 +4,8 @@ import os
 from pathlib import PureWindowsPath
 import stat
 import sys
-import _winapi
+if os.name=='nt':
+    import _winapi
 import base64
 import hashlib
 import subprocess
@@ -77,6 +78,8 @@ def clean(path):
 
 def io_path(path):
     path = os.path.abspath(path)
+    if os.name!='nt':
+        return path
     if path.startswith("\\\\?\\"):
         return path
     return "\\\\?\\UNC\\" + path[2:] if path.startswith("\\\\") else "\\\\?\\" + path
@@ -119,6 +122,11 @@ def capture(data,skipped=None):
     return links
 
 def child(root, name):
+    if os.name!='nt':
+        parts=os.fspath(name).replace(chr(92),'/').split('/')
+        if any(p in ('','.', '..') or ':' in p or chr(0) in p for p in parts):
+            raise ValueError('Недопустимый путь в архиве: '+str(name))
+        return os.path.join(root,*parts)
     path = PureWindowsPath(name)
     if path.anchor or not path.parts or any(
         p in (".", "..") or p.endswith((" ", ".")) or PureWindowsPath(p).is_reserved()
@@ -167,6 +175,19 @@ def create_junction(target, path):
 
 def restore(data):
     root = real_path(data["Root"])
+    if os.name!='nt':
+        for item in data["Items"]:
+            path=child(root,item["Path"])
+            if os.path.realpath(os.path.dirname(path))!=os.path.dirname(path):
+                raise ValueError('Недопустимый каталог ссылки')
+            if item.get('Target'):
+                target=child(root,item['Target'])
+                if os.path.commonpath([root,os.path.realpath(target)])!=root:
+                    raise ValueError('Цель ссылки выходит за пределы копии')
+                os.symlink(os.path.relpath(target,os.path.dirname(path)),path)
+            elif data.get('External') and os.path.isabs(item.get('ExternalTarget','')):
+                os.symlink(item['ExternalTarget'],path)
+        return []
     warnings = []
     pending = []
     for item in data["Items"]:

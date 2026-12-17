@@ -1,8 +1,11 @@
 import datetime
 import hashlib
 import json
-import msvcrt
 import os
+if os.name == 'nt':
+    import msvcrt
+else:
+    import fcntl
 import shutil
 import sqlite3
 import sys
@@ -257,7 +260,11 @@ def apply(snap,req,report):
     lock=safe_target(internal,'operation.lock')
     with lock.open('a+b') as guard:
         guard.seek(0)
-        try:msvcrt.locking(guard.fileno(),msvcrt.LK_NBLCK,1)
+        try:
+            if os.name == 'nt':
+                msvcrt.locking(guard.fileno(),msvcrt.LK_NBLCK,1)
+            else:
+                fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:raise ValueError('На этом ПК уже идёт восстановление.')
         db=sqlite3.connect(safe_target(internal,'imports.sqlite'),isolation_level=None,timeout=4)
         records=None

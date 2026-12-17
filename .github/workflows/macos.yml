@@ -1,0 +1,31 @@
+name: Mac builds
+on:
+  push:
+    branches: [macos]
+    tags: ['mac-*']
+permissions:
+  contents: read
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: macos-15, arch: arm64}
+          - {runner: macos-15-intel, arch: x86_64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 22
+    env:
+      ARCH: ${{ matrix.arch }}
+      PYTHONPATH: client/Discovery:mac
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check platform and dependencies
+        run: |
+          test "$(uname -m)" = "$ARCH"
+          python -m pip install -r mac/requirements.txt
+          python -c "import platform, zstandard, PySide6, import_codex; assert platform.machine() == '$ARCH'"
+          python -m unittest discover -s client/tests -p test_chatgpt_import.py

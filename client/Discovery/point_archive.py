@@ -54,7 +54,7 @@ def volume_name(group):
 
 
 def regular(path):
-    if path.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+    if path.is_symlink() or getattr(path.lstat(), 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
         raise ValueError('В копии обнаружена ссылка: ' + path.name)
 
 

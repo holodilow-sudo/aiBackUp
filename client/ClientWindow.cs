@@ -372,6 +372,7 @@ public sealed partial class MainForm {
         var sourcesItem=menu.Items.Add("Что копировать…",null,(a,b)=>EditWorkFolders());
         var copyItem=menu.Items.Add("Создать резервную копию",null,(a,b)=>StartBackup());
         var recoverItem=menu.Items.Add("Восстановить…",null,(a,b)=>ChooseRecovery());
+        var chatGptItem=menu.Items.Add("Перенести чаты из ChatGPT…",null,(a,b)=>TransferChatGpt());
         menu.Items.Add("Журнал восстановления…",null,(a,b)=>ShowRestoreJournal(this));
         menu.Items.Add("Журнал копирования…",null,(a,b)=>ShowRestoreJournal(this,true));
         var trayTheme=menu.Items.Add("Сменить тему",null,(a,b)=>ChangeTheme(!Slate.Dark));
@@ -385,6 +386,7 @@ public sealed partial class MainForm {
             sourcesItem.Enabled=exitItem.Enabled=ready;
             trayTheme.Enabled=OwnedForms.Length==0;
             problemItem.Enabled=OwnedForms.Length==0;
+            chatGptItem.Enabled=ready;
             RefreshUpdateItem();
             copyItem.Enabled=ready&&Connected;recoverItem.Enabled=ready;
         };

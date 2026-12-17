@@ -100,7 +100,12 @@ public sealed partial class MainForm {
                     g.DrawRectangle(pen,1,2,12,10);g.DrawLine(pen,1,5,13,5);g.DrawLine(pen,4,3,4,4);break;
                 case 1:
                     foreach(int y in new[]{3,9}){g.DrawLines(pen,new[]{new Point(1,y),new Point(2,y+1),new Point(4,y-1)});g.DrawLine(pen,6,y,13,y);}break;
-                case 4:case 5:
+                case 4:
+                    g.DrawRectangle(pen,1,1,9,7);
+                    g.DrawLines(pen,new[]{new Point(3,8),new Point(3,12),new Point(6,9)});
+                    g.DrawLine(pen,7,10,14,10);
+                    g.DrawLines(pen,new[]{new Point(11,7),new Point(14,10),new Point(11,13)});break;
+                case 5:case 6:
                     g.DrawLines(pen,new[]{new Point(2,2),new Point(10,2),new Point(10,8),new Point(5,8),new Point(2,10),new Point(2,2)});
                     g.DrawLines(pen,new[]{new Point(12,5),new Point(13,5),new Point(13,13),new Point(10,11),new Point(7,11)});break;
                 case 2:
@@ -108,7 +113,7 @@ public sealed partial class MainForm {
                 case 3:
                     g.DrawArc(pen,2,2,10,10,197,305);g.DrawLines(pen,new[]{new Point(1,3),new Point(1,6),new Point(4,6)});
                     g.DrawLines(pen,new[]{new Point(7,4),new Point(7,7),new Point(9,8)});break;
-                case 6:
+                case 7:
                     if(Slate.Dark){
                         g.DrawEllipse(pen,4,4,6,6);
                         for(int i=0;i<8;i++){
@@ -120,14 +125,14 @@ public sealed partial class MainForm {
                         g.DrawBezier(pen,7,1,4,7,8,11,13,9);
                     }
                     break;
-                case 7:
+                case 8:
                     g.DrawArc(pen,2,2,10,10,35,285);
                     g.DrawLines(pen,new[]{new Point(9,4),new Point(12,4),new Point(12,1)});break;
-                case 8:
+                case 9:
                     g.DrawEllipse(pen,1,1,12,12);
                     g.DrawLine(pen,7,4,7,7);
                     g.DrawLine(pen,7,10,7,10.2f);break;
-                case 9:
+                case 10:
                     g.DrawLines(pen,new[]{new Point(6,2),new Point(2,2),new Point(2,12),new Point(6,12)});g.DrawLine(pen,5,7,13,7);
                     g.DrawLines(pen,new[]{new Point(10,4),new Point(13,7),new Point(10,10)});break;
                 }

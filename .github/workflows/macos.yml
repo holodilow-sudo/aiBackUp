@@ -38,3 +38,17 @@ jobs:
             tail -35 "$RUNNER_TEMP/report" | while read -r line; do echo "::error::$line"; done
             exit 1
           fi
+      - name: Build, unpack and launch the app on macOS
+        shell: bash
+        run: |
+          if ! bash mac/build.sh 2>&1 | tee "$RUNNER_TEMP/package"; then
+            tail -22 "$RUNNER_TEMP/package" | while read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-${{ matrix.arch }}
+          path: |
+            AiBackUp-Mac-*.zip
+            screens/
+          if-no-files-found: error

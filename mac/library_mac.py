@@ -8,6 +8,7 @@ import sqlite3
 import chat_catalog
 import sidebar_spaces
 import subset_sidebar
+import snapshot_history
 from restore_records import database_home
 from sqlite_paths import readonly_uri
 
@@ -61,6 +62,10 @@ def select(lib, choice):
 
 
 def subset_db(src, dst, ids, projects, sections):
+    if src.name.startswith('thread_history_'):
+        if snapshot_history.snapshot(dict(Source=str(src),Destination=str(dst),Ids=sorted(ids))):
+            return
+        dst.unlink(missing_ok=True)
     with closing(sqlite3.connect(readonly_uri(src), uri=True, timeout=4)) as original, \
             closing(sqlite3.connect(dst)) as db:
         original.backup(db)

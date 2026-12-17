@@ -23,6 +23,8 @@ def run(app,w):
         assert not shot.isNull()
         if 'AIB_TEST_SHOTS' in os.environ:assert shot.save(str(Path(os.environ['AIB_TEST_SHOTS'])/(name+'.png')))
     try:
+        import restore_records
+        assert Path(restore_records.__file__).with_name('history-template.sql').is_file()
         grab(w,'main')
         w.calendar.click()
         wait(390)

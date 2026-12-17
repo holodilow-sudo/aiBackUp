@@ -17,7 +17,8 @@ for n in (16,32,128,256,512):
 PY
 iconutil -c icns build/Ai.iconset -o build/Ai.icns
 python -m PyInstaller --noconfirm --clean --windowed --name 'Ai BackUp' --target-arch "$ARCH" \
-    --icon build/Ai.icns --paths client/Discovery --hidden-import zstandard --osx-bundle-identifier "$BUNDLE_ID" mac/main.py
+    --icon build/Ai.icns --paths client/Discovery --hidden-import zstandard \
+    --add-data 'client/Discovery/history-template.sql:.' --osx-bundle-identifier "$BUNDLE_ID" mac/main.py
 python - <<'PY'
 import plistlib
 from pathlib import Path

@@ -124,6 +124,10 @@ public sealed partial class MainForm {
                     g.DrawArc(pen,2,2,10,10,35,285);
                     g.DrawLines(pen,new[]{new Point(9,4),new Point(12,4),new Point(12,1)});break;
                 case 8:
+                    g.DrawEllipse(pen,1,1,12,12);
+                    g.DrawLine(pen,7,4,7,7);
+                    g.DrawLine(pen,7,10,7,10.2f);break;
+                case 9:
                     g.DrawLines(pen,new[]{new Point(6,2),new Point(2,2),new Point(2,12),new Point(6,12)});g.DrawLine(pen,5,7,13,7);
                     g.DrawLines(pen,new[]{new Point(10,4),new Point(13,7),new Point(10,10)});break;
                 }

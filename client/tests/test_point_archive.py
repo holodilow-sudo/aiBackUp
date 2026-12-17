@@ -39,9 +39,26 @@ class PointArchiveTest(unittest.TestCase):
 
     def test_roundtrip(self):
         self.assertLess(self.size, len(self.data))
+        with zipfile.ZipFile(self.volume) as archive:
+            self.assertEqual(archive.getinfo(self.name).compress_type,zipfile.ZIP_DEFLATED)
         run(dict(Mode='unpack', Root=self.point, Target=self.target))
         self.assertEqual((self.target/self.name).read_bytes(), self.data)
         self.assertTrue((self.target/'work_01/Проект/Пустая').is_dir())
+
+    def test_stored_volume_is_readable_but_recompressed_in_next_backup(self):
+        with zipfile.ZipFile(self.volume, 'w', compression=zipfile.ZIP_STORED) as archive:
+            archive.writestr(self.name,self.data)
+        run(dict(Mode='verify', Root=self.point))
+        new = self.target/'new'
+        new.mkdir()
+        run(dict(Mode='pack', Root=self.raw, Target=new, Previous=self.point))
+        with zipfile.ZipFile(new/'archives'/self.volume.name) as archive:
+            entry=archive.getinfo(self.name)
+            self.assertEqual(entry.compress_type,zipfile.ZIP_DEFLATED)
+            self.assertLess(entry.compress_size,entry.file_size)
+            self.assertEqual(archive.read(entry),self.data)
+        with zipfile.ZipFile(self.volume) as archive:
+            self.assertEqual(archive.getinfo(self.name).compress_type,zipfile.ZIP_STORED)
 
     def test_verified_progress_for_new_and_reused_volumes(self):
         for previous in (None, self.point):

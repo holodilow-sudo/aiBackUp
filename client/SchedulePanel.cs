@@ -7,7 +7,7 @@ using System.Windows.Forms;
 
 namespace AIBackup {
 public sealed partial class MainForm {
-    ScheduleSwitch scheduleSwitch,closePermission,changedChatsSwitch;
+    ScheduleSwitch scheduleSwitch,closePermission,changedChatsSwitch,archiveSwitch;
     DashboardCard scheduleCard;
     Panel scheduleHost;
     TableLayoutPanel dateGrid;
@@ -186,8 +186,8 @@ public sealed partial class MainForm {
         scheduleHost.Controls.Add(scheduleCard);
         calendarMotion.Tick+=(s,e)=>CalendarFrame(false);
         Disposed+=(s,e)=>calendarMotion.Dispose();
-        var grid=scheduleLayout=new CalendarGrid{Dock=DockStyle.Fill,ColumnCount=1,RowCount=9,BackColor=Color.Transparent,Margin=Padding.Empty};
-        foreach(int px in new[]{30,19,34,42,29,160,3,33})grid.RowStyles.Add(new RowStyle(SizeType.Absolute,px));
+        var grid=scheduleLayout=new CalendarGrid{Dock=DockStyle.Fill,ColumnCount=1,RowCount=10,BackColor=Color.Transparent,Margin=Padding.Empty};
+        foreach(int px in new[]{29,19,34,39,27,154,3,28,28})grid.RowStyles.Add(new RowStyle(SizeType.Absolute,px));
         grid.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         scheduleCard.Controls.Add(grid);grid.Controls.Add(CardHeading("Расписание","\uE787"),0,0);
         var labels=CalendarRow(57,43);labels.Controls.Add(Caption("Тип копии",Font),0,0);labels.Controls.Add(Caption("Время",Font),1,0);grid.Controls.Add(labels,0,1);
@@ -244,7 +244,13 @@ public sealed partial class MainForm {
         filter.Controls.Add(Caption(changedLabel,ClientFonts.Body(9)));filter.Controls.Add(changedChatsSwitch);
         changedChatsSwitch.Click+=(a,b)=>ChangeCalendar(c=>c.OnlyChangedChats=!c.OnlyChangedChats,false);
         dashboardHints.SetToolTip(changedChatsSwitch,"Сверяет историю и связанные файлы. Проверяет предыдущие копии по SHA-256. Сохраняет новые и изменённые чаты, а также замену повреждённой копии.");
-        grid.Controls.Add(filter,0,7);grid.Controls.Add(foot,0,8);RefreshCalendar();
+        var archive=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty,BackColor=Color.Transparent};
+        const string archiveLabel="Архивация ZIP";
+        archiveSwitch=new ScheduleSwitch(false){AccessibleName=archiveLabel,Name="scheduleArchive",Dock=DockStyle.Right,Width=40};
+        archive.Controls.Add(Caption(archiveLabel,ClientFonts.Body(9)));archive.Controls.Add(archiveSwitch);
+        archiveSwitch.Click+=(a,b)=>ChangeCalendar(c=>c.ArchiveZip=!c.ArchiveZip,false);
+        dashboardHints.SetToolTip(archiveSwitch,"Сжимать копии по расписанию. Ручные копии всегда сохраняются в ZIP.");
+        grid.Controls.Add(archive,0,7);grid.Controls.Add(filter,0,8);grid.Controls.Add(foot,0,9);RefreshCalendar();
     }
     void CommitTime(){
         if(bindingCalendar)return;
@@ -337,7 +343,8 @@ public sealed partial class MainForm {
         dateGrid.SuspendLayout();scheduleLayout.SuspendLayout();scheduleCard.SuspendLayout();
         try{
             scheduleSwitch.On=c.Enabled;closePermission.On=c.AllowClose;changedChatsSwitch.On=c.OnlyChangedChats;
-            foreach(var key in new[]{scheduleSwitch,closePermission,changedChatsSwitch}){key.AccessibleDescription=key.On?"Включено":"Выключено";key.Invalidate();}
+            archiveSwitch.On=c.ArchiveZip;
+            foreach(var key in new[]{scheduleSwitch,closePermission,changedChatsSwitch,archiveSwitch}){key.AccessibleDescription=key.On?"Включено":"Выключено";key.Invalidate();}
             int kind=Math.Max(0,Array.IndexOf(Kinds,c.Kind));scheduleType.Text=KindNames[kind];
             scheduleTime.BackColor=Slate.Face;scheduleTime.ForeColor=Slate.Ink;scheduleTime.Parent.Invalidate();
             string time=DateTime.Today.AddMinutes(Math.Max(0,Math.Min(1439,c.Minute))).ToString("HH:mm",CultureInfo.InvariantCulture);
@@ -345,8 +352,8 @@ public sealed partial class MainForm {
             if(resize){
                 displayedDates=c.ByDate;displayedDpi=scheduleCard.DeviceDpi;
                 float zoom=displayedDpi/96f;
-                scheduleCard.Height=(int)Math.Round((c.ByDate?424:297)*zoom);
-                scheduleLayout.RowStyles[5].Height=(c.ByDate?160:33)*zoom;
+                scheduleCard.Height=(int)Math.Round((c.ByDate?424:303)*zoom);
+                scheduleLayout.RowStyles[5].Height=(c.ByDate?154:33)*zoom;
                 dateGrid.RowStyles[0].Height=c.ByDate?19*zoom:0;
                 for(int i=1;i<=6;i++)dateGrid.RowStyles[i].Height=c.ByDate?100f/6:i==1?100:0;
             }

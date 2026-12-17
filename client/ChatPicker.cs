@@ -49,11 +49,12 @@ public sealed partial class MainForm {
         internal ChatPicker(Settings settings,bool forBackup){
             this.settings=settings;this.forBackup=forBackup;Text="Что копировать";ClientSize=new Size(830,500);StartPosition=FormStartPosition.CenterParent;
             var body=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=6,Padding=new Padding(17,12,17,10)};
-            foreach(int h in new[]{65,42,44})body.RowStyles.Add(new RowStyle(SizeType.Absolute,h));
+            foreach(int h in new[]{77,42,44})body.RowStyles.Add(new RowStyle(SizeType.Absolute,h));
             body.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             reasonRow=new RowStyle(SizeType.Absolute,0);body.RowStyles.Add(reasonRow);
             body.RowStyles.Add(new RowStyle(SizeType.Absolute,48));
-            var banner=new DashboardCard{Margin=Padding.Empty,Padding=new Padding(10,2,8,2)};
+            // Centre the dial and its halo on the card face, above the bottom shadow.
+            var banner=new DashboardCard{Margin=Padding.Empty,Padding=new Padding(10,8,8,11)};
             status=Caption("Ищем чаты, проекты и связанные файлы…",Font);status.Name="sourceStage";
             status.AutoEllipsis=false;
             progress=new AnimatedProgress{Name="sourceProgress",Width=65,Dock=DockStyle.Left,DialVisual=true,Running=true,Indeterminate=true};

@@ -64,13 +64,17 @@ def catalog_file(name):
             or re.fullmatch(r'(?:state|thread_history)_\d+\.sqlite', name.split('/')[-1], re.I))
 
 
-def read_volume(path, group, target=None, wanted=None, progress=None):
+def read_volume(path, group, target=None, wanted=None, progress=None, *, require_deflate=False):
     regular(path)
     processed = 0
     with zipfile.ZipFile(path) as archive:
         members = archive.infolist()
         if len(members) != len(group):
             raise ValueError('Неверный состав архива: ' + path.name)
+        # Older volumes may be readable but stored without compression.
+        # Rebuild them from staged files instead of linking them to the new point.
+        if require_deflate and any(m.compress_type != zipfile.ZIP_DEFLATED for m in members):
+            raise ValueError('Том необходимо сжать заново: ' + path.name)
         for index, (member, (name, entry)) in enumerate(zip(members, group)):
             if member.filename != name or member.file_size != entry['Bytes']:
                 raise ValueError('Неверная запись архива: ' + name)
@@ -152,7 +156,7 @@ def run(req):
                     pass
             if reused:
                 try:
-                    read_volume(path, group, progress=progress)
+                    read_volume(path, group, progress=progress, require_deflate=True)
                 except (ValueError, zipfile.BadZipFile, zlib.error, NotImplementedError, EOFError, OSError):
                     path.unlink()
                     reused = False

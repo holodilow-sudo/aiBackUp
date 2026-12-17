@@ -28,6 +28,7 @@ public sealed class BackupPolicy {
 }
 public sealed class BackupCalendar {
     public bool Enabled, AllowClose, OnlyChangedChats, ByDate=true;
+    public bool ArchiveZip=true;
     public string Kind="full", LastSlot;
     public int Minute=1380, WeekMask=31;
     public List<string> Dates=new List<string>();

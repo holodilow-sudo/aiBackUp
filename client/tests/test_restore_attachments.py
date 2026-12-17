@@ -14,6 +14,24 @@ from import_codex import prepare_rollouts
 
 
 class AttachmentRestore(unittest.TestCase):
+    def test_links_in_every_copy_of_the_final_answer_follow_the_restored_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            origin = root/'old'
+            work = root/'archive'/'work_01'
+            doc = origin/'Счёт за июнь.pdf'
+            snap = SimpleNamespace(root=work.parent, profile=work.parent/'codex', sources={origin:work},
+                directories=set(), entries={work/doc.name:{}}, links={},
+                saved=lambda p: work/doc.name if Path(p)==doc else None)
+            files = Files(snap,root/'new',{}, {})
+            text = 'Сумма [в счёте](<'+doc.as_posix()+'>). [Справка](https://example.org/a%20b)'
+            expected = text.replace(doc.as_posix(),Path(files.mapped(str(doc))).as_posix())
+            for key in ('text','message','last_agent_message','lastAgentMessage'):
+                actual = files.structured({'payload':{key:text}}, {}, tid='chat')
+                self.assertEqual(actual['payload'][key],expected,key)
+            self.assertEqual(files.structured({'description':text},{}),{'description':text})
+            self.assertEqual(files.wanted,{doc})
+
     def test_partial_audit_indexes_material_once_and_preserves_chat_owners(self):
         root=Path('C:/backup-test')
         media=root/'codex'/'attachments'/'a'/'b'/'example.jpg'

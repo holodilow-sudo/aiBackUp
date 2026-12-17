@@ -66,6 +66,8 @@ public sealed partial class MainForm {
             if(!String.IsNullOrEmpty(run.Warning))summary+=Environment.NewLine+run.Warning;
             if(run.ArchiveBytes.HasValue&&run.OriginalBytes.HasValue)
                 summary+=Environment.NewLine+"До сжатия: "+Volume(run.OriginalBytes.Value)+" · ZIP: "+Volume(run.ArchiveBytes.Value);
+            else if(run.OriginalBytes.HasValue&&!String.IsNullOrEmpty(run.Point))
+                summary+=Environment.NewLine+"Без архивации · "+Volume(run.OriginalBytes.Value);
             if(run.CompleteChats!=null&&run.CompleteChats.Count>0)summary+=Environment.NewLine+Environment.NewLine+"Полностью скопированные чаты"+Environment.NewLine+String.Join(Environment.NewLine,run.CompleteChats);
             if(!String.IsNullOrEmpty(run.Point))summary+=Environment.NewLine+Environment.NewLine+run.Point;
             list.Items.Add(new BackupRow{Text=date+"   ·   "+run.Status,Detail=summary,Warning=!String.IsNullOrEmpty(run.Error)||!String.IsNullOrEmpty(run.Warning)});

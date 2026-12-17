@@ -376,6 +376,7 @@ public sealed partial class MainForm {
         menu.Items.Add("Журнал копирования…",null,(a,b)=>ShowRestoreJournal(this,true));
         var trayTheme=menu.Items.Add("Сменить тему",null,(a,b)=>ChangeTheme(!Slate.Dark));
         updateItem=menu.Items.Add("Обновление",null,(a,b)=>CheckRelease(true));
+        var problemItem=menu.Items.Add("Сообщить о проблеме…",null,(a,b)=>ReportProblem());
         tray.MouseMove+=(a,b)=>{if(!menu.Visible)OnTrayHover();};
         var exitItem=menu.Items.Add("Выход",null,(a,b)=>{if(busy)return;exit=true;Close();});
         menu.Opening+=(s,e)=>{
@@ -383,6 +384,7 @@ public sealed partial class MainForm {
             bool ready=!busy&&!selectingSources&&OwnedForms.Length==0;
             sourcesItem.Enabled=exitItem.Enabled=ready;
             trayTheme.Enabled=OwnedForms.Length==0;
+            problemItem.Enabled=OwnedForms.Length==0;
             RefreshUpdateItem();
             copyItem.Enabled=ready&&Connected;recoverItem.Enabled=ready;
         };

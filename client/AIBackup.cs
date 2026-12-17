@@ -369,8 +369,10 @@ public static partial class Engine {
                 throw new Exception("Источник пересекается с хранилищем или папкой приложения: "+source.Original);
         }
         Directory.CreateDirectory(WindowsPath.Io(outgoing));
-        if(snapshotRoot!=null)DirectStore.NoLink(outgoing);
-        string partial=snapshotRoot==null?outgoing:PointArchive.NewStage();
+        DirectStore.NoLink(outgoing);
+        // Only a scheduled run can opt out. Manual backups always create verified ZIP volumes.
+        bool compress=s.ScheduledSlot==null||s.Calendar==null||s.Calendar.ArchiveZip;
+        string partial=compress?PointArchive.NewStage():outgoing;
         m.Notes.Add("Символические ссылки и junction сохраняются в манифесте. Временные каталоги Codex и lock-файлы пропускаются.");
         var stagedChatFiles=new List<string>();
         try {
@@ -583,7 +585,7 @@ public static partial class Engine {
             }else m.Title=m.Sources.All(x=>x.Label=="chatgpt_exports")?"Экспорты ChatGPT":"Файлы и настройки";
             if(m.Skipped.Count>0)m.Title+=" · с пропусками";
             Dictionary<string,long[]> inventory=null;
-            if(snapshotRoot!=null){
+            if(compress){
                 Json.Write(manifestFile,m);
                 publish("Архивация и проверка SHA-256");
                 inventory=PointArchive.Pack(partial,outgoing,previous==null?null:previous.ArchiveRoot,ct,report);
@@ -596,7 +598,7 @@ public static partial class Engine {
             if(report!=null)report(new CopyProgress{Phase="Завершаем резервную копию"});
             CheckCancel(ct);
             if(Hash(publishedManifest)!=expected)throw new IOException("Описание копии изменилось при записи. Повторите копирование.");
-            if(inventory!=null)PointArchive.CheckVolumes(outgoing,inventory,ct);
+            if(compress)PointArchive.CheckVolumes(outgoing,inventory,ct);
             CheckCancel(ct);
             Json.Write(Path.Combine(outgoing,"complete.json"),new {ManifestSha256=expected,CompletedUtc=DateTime.UtcNow.ToString("o")});
             CheckCancel(ct);
@@ -607,7 +609,7 @@ public static partial class Engine {
             try {File.WriteAllText(WindowsPath.Io(Path.Combine(outgoing,"INCOMPLETE.txt")),"Незавершённая копия. Не использовать для восстановления."+Environment.NewLine+failure.Message);} catch {}
             throw;
         }finally{
-            if(snapshotRoot!=null)m.CleanupWarning=PointArchive.CleanupBackupStage(partial);
+            if(compress)m.CleanupWarning=PointArchive.CleanupBackupStage(partial);
             foreach(string temp in stagedChatFiles){
                 try{File.Delete(WindowsPath.Io(temp));}
                 catch(IOException){}catch(UnauthorizedAccessException){}
@@ -1159,7 +1161,12 @@ public static class Tests {
         CopyProgress finished=samples.Last(sample=>sample.VerifyingFiles);
         if(samples.First(sample=>sample.VerifyingFiles).WrittenBytes!=0 || samples.Last().Phase!="Завершаем резервную копию")
             throw new Exception("Verification must report its own progress before commit");
-        if(finished.Phase!="Проверка SHA-256" || finished.WrittenBytes!=full.Bytes ||
+        if(full.Format!=2 || full.ArchiveBytes<=0 || full.ArchiveBytes>=full.Bytes ||
+            !Directory.Exists(Path.Combine(final,"archives")) ||
+            full.Sources.Any(src=>Directory.Exists(Path.Combine(final,src.Label))))
+            throw new Exception("Backup must store only compressed payloads");
+        if(!samples.Any(sample=>sample.Phase=="Проверка SHA-256") ||
+            finished.Phase!="Архивация и проверка SHA-256" || finished.WrittenBytes!=full.Bytes ||
             finished.TotalBytes!=full.Bytes || finished.WrittenFiles!=full.Files.Count ||
             finished.TotalFiles!=full.Files.Count) throw new Exception("Incorrect final transfer counters");
         var middle=samples.First(sample=>sample.WrittenBytes>=1048576 && sample.TotalBytes-sample.WrittenBytes>=1048576);

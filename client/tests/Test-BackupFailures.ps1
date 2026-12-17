@@ -197,6 +197,27 @@ Test-Case 'baseline intact and retry restores' {
  Assert-Case ($null -eq $script:problem) ('retry error: '+$script:problem.Message)
  [AIBackup.Engine]::Verify($script:resultPath,$script:resultManifest,$none)
 }
+Test-Case 'scheduled ZIP on, files, back to ZIP and manual override' {
+ Assert-Case $s.Calendar.ArchiveZip 'ZIP must be on by default'
+ $pol.Kind='incremental'
+ try{
+    foreach($mode in @('default','loose','zipped','manual')){
+        $s.Calendar.ArchiveZip=$mode -in @('default','zipped')
+        if($mode -eq 'manual'){$slot.SetValue($s,$null)}else{$slot.SetValue($s,'zip-'+$mode)}
+        Invoke-BackupTrial
+        Assert-Case ($null -eq $script:problem) ('backup failed: '+$script:problem.Message)
+        $point=$script:resultPath
+        $zip=$mode -ne 'loose'
+        Assert-Case (($script:resultManifest.Format -eq 2) -eq $zip) ('wrong format for '+$mode)
+        Assert-Case ([IO.Directory]::Exists((Join-Path $point 'archives')) -eq $zip) 'archive mismatch'
+        Assert-Case ([IO.Directory]::Exists((Join-Path $point 'work_01')) -ne $zip) 'payload mismatch'
+        [AIBackup.Engine]::Verify($point,$script:resultManifest,$none)
+        $dest=Join-Path $dir ('restored-'+$mode)
+        [AIBackup.Engine]::Restore($point,$dest,$noop,$none)
+        Assert-Case ([IO.File]::ReadAllText((Join-Path $dest 'work_01/важное.txt')) -eq 'Рабочие данные') ('restore failed: '+$mode)
+    }
+ }finally{$slot.SetValue($s,$null);$s.Calendar.ArchiveZip=$true;$pol.Kind='full'}
+}
 Write-Output "Total $script:ran failed $script:failed"
 if($script:failed){throw "Backup tests failed. Inspect $dir"}
 $resolved=(Resolve-Path -LiteralPath $dir).ProviderPath

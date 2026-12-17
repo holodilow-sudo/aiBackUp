@@ -14,6 +14,8 @@ PATH_FIELDS={field.lower() for field in ATTACHMENT_PATH_FIELDS} | {
     'cwd','rootpath','working_directory','output_directory','writableroots','rootpaths','rollout_path'}
 ID_FIELDS={'id','session_id','sessionid','thread_id','threadid','parent_thread_id','child_thread_id','forked_from_id',
            'parentthreadid','childthreadid','project_id','projectid','receiver_thread_id','sender_thread_id'}
+# Codex also stores a copy of the final response in the turn completion event.
+MESSAGE_FIELDS={'text','message','content','last_agent_message','lastagentmessage'}
 
 
 class Files:
@@ -208,7 +210,7 @@ class Files:
             marker=IMAGE_TAG.fullmatch(value)
             mapped=self.saved_reference(marker['path'],tid,scopes,overrides) if marker else None
             if mapped:return value[:marker.start('path')]+mapped+value[marker.end('path'):]
-        if key in ('text','message','content'):
+        if key in MESSAGE_FIELDS:
             references=list(document_references(value))
             ordered=self.images.header_paths(tid,scopes,references) if len(references)>1 and self.images.by_path else {}
             for i in reversed(range(len(references))):
@@ -216,7 +218,7 @@ class Files:
                 mapped=ordered.get(i) or self.saved_reference(path,tid,scopes,overrides)
                 if mapped:value=value[:start]+mapped+value[end:]
         # Only change explicit local Markdown destinations; retain the original conversation prose.
-        if key in ('text','message','content') and '](' in value:
+        if key in MESSAGE_FIELDS and '](' in value:
             def link(match):
                 dest=unquote(match[1].strip('<>'))
                 mapped=self.saved_reference(dest,tid,scopes,overrides)

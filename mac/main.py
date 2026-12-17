@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QApplication,QWidget,QLabel,QMenu,QDialog,QVBoxLa
 
 import engine_mac as e
 import system_mac as system
-from widgets_mac import Ring,style,label,button,row,card,Picker,schedule
+from widgets_mac import Ring,style,label,button,row,card,Picker,ChatGptGuide,schedule
 
 BACK='Копирование'
 REST='Восстановление'
@@ -566,8 +566,10 @@ class Window(QWidget):
 
     def import_zip(self):
         self.front()
-        path=QFileDialog.getOpenFileName(self,'Выберите экспорт ChatGPT','','ZIP (*.zip)')[0]
-        if not path:return
+        guide=ChatGptGuide(self,QApplication.clipboard().setText,
+                           lambda owner:QFileDialog.getOpenFileName(owner,'Выберите экспорт ChatGPT','','ZIP (*.zip)')[0])
+        if not guide.exec():return
+        path=guide.path
         def select(lib):
             d=Picker(self,lib,{},'gpt')
             if d.exec():

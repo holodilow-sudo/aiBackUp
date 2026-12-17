@@ -6,7 +6,7 @@ import time
 
 from PySide6.QtWidgets import QCalendarWidget
 from PySide6.QtCore import QDate,QTimer,QEventLoop
-from widgets_mac import Picker
+from widgets_mac import ChatGptGuide,Picker
 import engine_mac as e
 
 
@@ -47,6 +47,23 @@ def run(app,w):
         w.theme_button.click()
         assert not w.panel.isVisible() and w.width()==860
         assert any('ChatGPT' in a.text() for a in w.menu.actions())
+        for dark in (True,False):
+            w.theme(dark)
+            copied=[]
+            files=iter(['','export.zip'])
+            guide=ChatGptGuide(w,copied.append,lambda owner:next(files))
+            guide.show()
+            grab(guide,'guide-dark' if dark else 'guide')
+            assert not copied and not guide.path
+            guide.first.click()
+            assert 'Подготовь' in copied[0] and 'скопирован' in guide.first.text()
+            guide.second.click()
+            assert 'Прочитай' in copied[1] and 'скопирована' in guide.second.text()
+            guide.open_zip.click()
+            assert guide.isVisible() and not guide.path
+            guide.open_zip.click()
+            assert guide.result()==guide.DialogCode.Accepted and guide.path=='export.zip'
+            guide.deleteLater()
         example=dict(Projects=[dict(Id='project',Name='Пример проекта')],
                      Chats=[dict(Id='one',Title='Первый чат',Project='project'),
                             dict(Id='two',Title='Второй чат',Project='project')])

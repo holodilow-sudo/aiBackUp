@@ -18,13 +18,14 @@ PY
 iconutil -c icns build/Ai.iconset -o build/Ai.icns
 python -m PyInstaller --noconfirm --clean --windowed --name 'Ai BackUp' --target-arch "$ARCH" \
     --icon build/Ai.icns --paths client/Discovery --hidden-import zstandard \
-    --add-data 'client/Discovery/history-template.sql:.' --osx-bundle-identifier "$BUNDLE_ID" mac/main.py
+    --add-data 'client/Discovery/history-template.sql:.' --add-data 'client/TransferGuide.json:.' \
+    --osx-bundle-identifier "$BUNDLE_ID" mac/main.py
 python - <<'PY'
 import plistlib
 from pathlib import Path
 file=Path('dist/Ai BackUp.app/Contents/Info.plist')
 info=plistlib.loads(file.read_bytes())
-info.update(CFBundleShortVersionString='7.1.15',CFBundleVersion='711501',LSMinimumSystemVersion='12.0',
+info.update(CFBundleShortVersionString='7.1.16',CFBundleVersion='711601',LSMinimumSystemVersion='12.0',
     NSAppleEventsUsageDescription='Завершать Codex перед копированием по расписанию с вашего разрешения.',
     NSDocumentsFolderUsageDescription='Читать выбранные проекты и возвращать их файлы.',
     NSDownloadsFolderUsageDescription='Читать выбранные вложения и сохранять обновления.')

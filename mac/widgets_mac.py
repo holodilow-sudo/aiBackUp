@@ -1,5 +1,7 @@
 """Presentation widgets shared by the main window and selection dialogs."""
 import datetime as dt
+import json
+import sys
 from pathlib import Path
 from PySide6.QtCore import Qt, QDate, QTime, QRectF, QVariantAnimation, QEasingCurve
 from PySide6.QtGui import QPainter, QPen, QColor, QFont, QTextCharFormat
@@ -197,6 +199,68 @@ def schedule(cfg,changed):
         cb.toggled.connect(lambda value,k=key:edit(k,value))
         box.addWidget(cb)
     return panel
+
+
+class ChatGptGuide(QDialog):
+    def __init__(self,parent,copy_text,choose_zip):
+        super().__init__(parent)
+        base=Path(__file__).parent
+        assets=base if getattr(sys,'frozen',False) else base.parent/'client'
+        words=json.loads((assets/'TransferGuide.json').read_bytes())
+        self.path=None
+        self.setWindowTitle('Перенос из ChatGPT')
+        self.setFixedSize(700,470)
+        box=QVBoxLayout(self)
+        box.setContentsMargins(24,18,24,18)
+        box.setSpacing(9)
+        def line(key,name=''):
+            item=label(words[key],name)
+            item.setWordWrap(True)
+            return item
+        def separator():
+            bar=QFrame()
+            bar.setFrameShape(QFrame.HLine)
+            bar.setFixedHeight(1)
+            box.addWidget(bar)
+        box.addWidget(line('title','brand'))
+        box.addWidget(line('intro','caption'))
+        separator()
+        box.addWidget(line('direct','head'))
+        box.addWidget(line('directHelp'))
+        box.addWidget(line('file','head'))
+        def copy(request):
+            self.first.setText(words['copyFirst'])
+            self.second.setText(words['copySecond'])
+            try:
+                copy_text(words['prompt' if request else 'command'])
+            except RuntimeError:
+                note.setText(words['copyFailed'])
+                return
+            note.setText(words['note'])
+            target=self.first if request else self.second
+            target.setText(words['firstDone' if request else 'secondDone'])
+        self.first=button(words['copyFirst'],lambda:copy(True))
+        self.second=button(words['copySecond'],lambda:copy(False))
+        for key,b in [('first',self.first),('second',self.second)]:
+            b.setFixedWidth(191)
+            box.addLayout(row(line(key),b))
+        note=line('note','caption')
+        box.addWidget(note)
+        separator()
+        def pick():
+            path=choose_zip(self)
+            if path:
+                self.path=path
+                self.accept()
+        self.open_zip=button(words['open'],pick,'primary')
+        self.open_zip.setFixedWidth(191)
+        footer=QVBoxLayout()
+        footer.addWidget(line('zip','head'))
+        footer.addWidget(line('zipHelp','caption'))
+        actions=QHBoxLayout()
+        actions.addLayout(footer,1)
+        actions.addWidget(self.open_zip)
+        box.addLayout(actions)
 
 
 class Picker(QDialog):

@@ -22,7 +22,7 @@ import point_archive
 from links import child, restore as create_links
 from restore_archive import digest
 
-VERSION = '7.1.15'
+VERSION = '7.1.16'
 BASE = Path.home()/'Library'/'Application Support'/'Ai BackUp'
 HOME = Path(os.environ.get('CODEX_HOME') or Path.home()/'.codex').expanduser().resolve()
 DEFAULT_DEST = Path.home()/'Documents'/'Восстановленные проекты Codex'

@@ -43,7 +43,7 @@ try{
     }
     Write-Archive $runtime $moduleFiles
     $exe=Join-Path $stage 'AIBackup.Client.exe'
-    & $compiler @common @winApp /define:CLIENT "/resource:$runtime,AIBackup.Discovery.zip" "/out:$exe" @sources
+    & $compiler @common @winApp /define:CLIENT "/resource:$runtime,AIBackup.Discovery.zip" /resource:TransferGuide.json,AIBackup.TransferGuide.json "/out:$exe" @sources
     if($LASTEXITCODE -ne 0){throw 'Client build failed.'}
     $entries=[ordered]@{
         'Ai BackUp.exe'=$exe

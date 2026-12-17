@@ -23,6 +23,81 @@ public sealed partial class MainForm {
         public ExportChat[] Chats {get;set;}
         public string[] Warnings {get;set;}
     }
+    static string ChooseExport(IWin32Window owner){
+        using(var dialog=new OpenFileDialog{Title="Экспорт ChatGPT",Filter="Экспорт ChatGPT (*.zip)|*.zip",CheckFileExists=true,RestoreDirectory=true}){
+            return dialog.ShowDialog(owner)==DialogResult.OK?dialog.FileName:null;
+        }
+    }
+
+    sealed class ChatGptGuide:ClientDialog {
+        readonly Dictionary<string,string> words;
+        readonly CapsuleButton first,second;
+        readonly Label note;
+        internal string FileName {get;private set;}
+
+        static Label Line(string value,Font font,Color color){
+            return new Label{Text=value,Font=font,ForeColor=color,UseMnemonic=false,
+                AutoSize=true,Anchor=AnchorStyles.Left|AnchorStyles.Right,Margin=new Padding(0,4,0,4)};
+        }
+        static void Wide(TableLayoutPanel grid,Control control,int row){
+            grid.Controls.Add(control,0,row);grid.SetColumnSpan(control,2);
+        }
+        static CapsuleButton Action(string name,string title){
+            return new CapsuleButton{Name=name,Text=title,Dock=DockStyle.Fill,Margin=new Padding(9,4,0,4)};
+        }
+        internal ChatGptGuide():this(Clipboard.SetText,ChooseExport){}
+        internal ChatGptGuide(Action<string> copyText,Func<IWin32Window,string> choose){
+            using(var src=typeof(MainForm).Assembly.GetManifestResourceStream("AIBackup.TransferGuide.json"))
+            using(var reader=new StreamReader(src))
+                words=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string,string>>(reader.ReadToEnd());
+            Text="Перенос из ChatGPT";StartPosition=FormStartPosition.CenterScreen;
+            ClientSize=new Size(706,472);
+            var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=11,Padding=new Padding(24,16,24,14)};
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,202));
+            foreach(int height in new[]{36,31,16,33,52,43,56,56,47,14,58})
+                grid.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
+            Wide(grid,Line(words["title"],SectionFont,Ice),0);
+            Wide(grid,Line(words["intro"],Font,Muted),1);
+            foreach(var n in new[]{2,9})Wide(grid,new Panel{Height=1,BackColor=Edge,
+                Anchor=AnchorStyles.Left|AnchorStyles.Right,Margin=Padding.Empty},n);
+            Wide(grid,Line(words["direct"],CardFont,Ice),3);
+            Wide(grid,Line(words["directHelp"],Font,Ice),4);
+            Wide(grid,Line(words["file"],CardFont,Ice),5);
+            grid.Controls.Add(Line(words["first"],Font,Ice),0,6);
+            grid.Controls.Add(Line(words["second"],Font,Ice),0,7);
+            first=Action("copyRequest",words["copyFirst"]);
+            second=Action("copyCommand",words["copySecond"]);
+            grid.Controls.Add(first,1,6);grid.Controls.Add(second,1,7);
+            note=Line(words["note"],Font,Muted);note.Name="copyFeedback";Wide(grid,note,8);
+            first.Click+=(o,e)=>Copy(copyText,true);
+            second.Click+=(o,e)=>Copy(copyText,false);
+            var footer=new TableLayoutPanel{ColumnCount=1,RowCount=2,Dock=DockStyle.Fill,Margin=Padding.Empty};
+            footer.Controls.Add(Line(words["zip"],CardFont,Ice),0,0);
+            var help=Line(words["zipHelp"],Font,Muted);help.Margin=Padding.Empty;
+            footer.Controls.Add(help,0,1);grid.Controls.Add(footer,0,10);
+            var open=Action("chooseZip",words["open"]);open.Primary=true;
+            open.Click+=(o,e)=>{
+                var path=choose(this);
+                if(!String.IsNullOrEmpty(path)){FileName=path;DialogResult=DialogResult.OK;}
+            };
+            grid.Controls.Add(open,1,10);
+            Controls.Add(grid);
+            KeyPreview=true;
+            KeyDown+=(o,e)=>{if(e.KeyCode==Keys.Escape){e.SuppressKeyPress=true;DialogResult=DialogResult.Cancel;}};
+        }
+        void Copy(Action<string> copyText,bool request){
+            first.Text=words["copyFirst"];second.Text=words["copySecond"];
+            try{
+                copyText(words[request?"prompt":"command"]);
+                (request?first:second).Text=words[request?"firstDone":"secondDone"];
+                note.ForeColor=Muted;note.Text=words["note"];
+            }catch(System.Runtime.InteropServices.ExternalException){
+                note.ForeColor=Warning;note.Text=words["copyFailed"];
+            }
+        }
+    }
+
     sealed class ChatGptPicker:ClientDialog {
         readonly TextBox search=new TextBox{Dock=DockStyle.Fill,Name="search",AccessibleName="Поиск по названию"};
         readonly CheckedListBox list=new CheckedListBox{Name="chats",AccessibleName="Чаты ChatGPT",Dock=DockStyle.Fill,IntegralHeight=false,CheckOnClick=true,BorderStyle=BorderStyle.None};
@@ -70,9 +145,8 @@ public sealed partial class MainForm {
             accept=Key("Перенести в Codex",195,DockStyle.Right);accept.Primary=true;accept.Name="transfer";
             actions.Controls.Add(cancel);actions.Controls.Add(accept);grid.Controls.Add(actions,0,7);Controls.Add(grid);
             pick.Click+=(o,e)=>{
-                using(var dialog=new OpenFileDialog{Title="Экспорт ChatGPT",Filter="Экспорт ChatGPT (*.zip)|*.zip",CheckFileExists=true,RestoreDirectory=true}){
-                    if(dialog.ShowDialog(this)==DialogResult.OK)OpenExport(dialog.FileName);
-                }
+                var path=ChooseExport(this);
+                if(!String.IsNullOrEmpty(path))OpenExport(path);
             };
             search.TextChanged+=(o,e)=>RenderList();
             all.Click+=(o,e)=>{foreach(ExportChat item in list.Items)marked.Add(item.Key);RenderList();};
@@ -132,7 +206,12 @@ public sealed partial class MainForm {
         SetBusy(true);
         try{
             string zip,digest;ExportChat[] chats;
+            using(var guide=new ChatGptGuide()){
+                if(guide.ShowDialog(this)!=DialogResult.OK)return;
+                zip=guide.FileName;
+            }
             using(var form=new ChatGptPicker()){
+                form.Shown+=(o,e)=>form.OpenExport(zip);
                 if(form.ShowDialog(this)!=DialogResult.OK)return;
                 zip=form.FileName;digest=form.Digest;chats=form.Selected;
             }

@@ -6,6 +6,7 @@ $kind=$app.GetType('AIBackup.StorageLocation',$true)
 $dark=$app.GetType('AIBackup.Slate',$true).GetField('Dark','Static,NonPublic')
 $dest=$kind.GetMethod('Destination',[Reflection.BindingFlags]'Static,NonPublic')
 $drive=$kind.GetMethod('MyDrive',[Reflection.BindingFlags]'Static,NonPublic')
+$mounted=$kind.GetMethod('MountedFolder',[Reflection.BindingFlags]'Static,NonPublic')
 $url='https://drive.google.com/drive/my-drive'
 foreach($page in @($url,'https://DRIVE.GOOGLE.COM/drive/u/0/folders/test?usp=sharing',
     'https://docs.google.com/document/d/test','drive.google.com','\\drive.google.com@SSL\DavWWWRoot\drive\my-drive')){
@@ -18,9 +19,14 @@ $root=[IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) ('dr
 $old=[AIBackup.Settings]::Home
 try {
     [AIBackup.Settings]::Home=$root
+    try { $null=$mounted.Invoke($null,@($root,'Google Drive'));throw 'Virtual root accepted' }
+    catch {if($_.Exception.GetBaseException() -isnot [IO.DirectoryNotFoundException]){throw}}
     foreach($name in @('My Drive','Мой диск')){
         $folder=[IO.Directory]::CreateDirectory((Join-Path $root $name))
         if($drive.Invoke($null,@($root)) -ne $folder.FullName){throw 'Localized Drive folder'}
+        if($mounted.Invoke($null,@($root,'Google Drive')) -ne $folder.FullName){throw 'Drive root not corrected'}
+        if($mounted.Invoke($null,@($root,'Backup')) -ne $root){throw 'Ordinary volume changed'}
+        if($dest.Invoke($null,@($folder.FullName,1)) -ne $folder.FullName){throw 'Explicit folder changed'}
         $folder.Delete()
     }
     $folder=[IO.Directory]::CreateDirectory((Join-Path $root 'Мой диск\Резервные копии'))

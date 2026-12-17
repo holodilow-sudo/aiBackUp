@@ -43,10 +43,9 @@ internal static class StorageLocation {
         foreach(var drive in DriveInfo.GetDrives()){
             try{
                 if(drive.DriveType!=DriveType.Fixed||!drive.IsReady)continue;
-                string volume=drive.VolumeLabel;
-                if(volume.IndexOf("Google",StringComparison.OrdinalIgnoreCase)<0)continue;
-                string root=drive.RootDirectory.FullName;
-                choices.Add(MyDrive(root)??root);
+                if(!GoogleVolume(drive.VolumeLabel))continue;
+                string folder=MyDrive(drive.RootDirectory.FullName);
+                if(folder!=null)choices.Add(folder);
             }catch(IOException){}catch(UnauthorizedAccessException){}
         }
         string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -64,6 +63,25 @@ internal static class StorageLocation {
             if(Directory.Exists(path))return path;
         }
         return null;
+    }
+    static bool GoogleVolume(string label){
+        return String.Equals(label,"Google Drive",StringComparison.OrdinalIgnoreCase)||
+               String.Equals(label,"Google Диск",StringComparison.OrdinalIgnoreCase)||
+               String.Equals(label,"Диск Google",StringComparison.OrdinalIgnoreCase);
+    }
+    // The top level of a Drive for desktop volume is a virtual list of locations.
+    // A directory handle can succeed there even when creating files is impossible.
+    internal static string WritableRoot(string path){
+        if(path==null||path.Length!=3||path[1]!=':'||path[2]!='\\'||!Char.IsLetter(path[0]))return path;
+        var drive=new DriveInfo(path);
+        if(drive.DriveType!=DriveType.Fixed||!drive.IsReady)return path;
+        return MountedFolder(path,drive.VolumeLabel);
+    }
+    internal static string MountedFolder(string root,string label){
+        if(!GoogleVolume(label))return root;
+        string folder=MyDrive(root);
+        if(folder==null)throw new DirectoryNotFoundException("Откройте Google Диск и выберите папку через «Обзор…».");
+        return folder;
     }
     internal static int Kind(string path){
         if(String.IsNullOrEmpty(path)||!path.StartsWith(@"\\"))return 0;
@@ -89,7 +107,7 @@ internal static class StorageLocation {
         if(index!=kind&&!(index==1&&kind==0))
             throw new ArgumentException(index==0?"Выберите папку на локальном диске.":index==2?
                 @"Введите сетевой путь вида \\сервер\папка.":"Укажите HTTPS-адрес WebDAV или локальную папку облачной синхронизации.");
-        return path;
+        return WritableRoot(path);
     }
     internal static string Display(string path){
         if(Kind(path)!=1)return path;

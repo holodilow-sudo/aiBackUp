@@ -56,8 +56,15 @@ public sealed partial class MainForm {
             string path=Path;int current=generation;attempted=DateTime.UtcNow;pending=true;
             string error=null;
             bool useSaved=retrySaved;
-            try{await Task.Run(()=>StorageLogin.Verify(path,useSaved));}catch(Exception ex){error=ex.Message;}
+            try{
+                path=await Task.Run(()=>{
+                    string resolved=StorageLocation.WritableRoot(path);
+                    StorageLogin.Verify(resolved,useSaved);
+                    return resolved;
+                });
+            }catch(Exception ex){error=ex.Message;}
             if(IsDisposed||current!=generation)return;
+            if(error==null)Path=path;
             pending=false;problem=error;retrySaved=error==null;confirmed=error==null?DateTime.UtcNow:DateTime.MinValue;
             updated();
         }

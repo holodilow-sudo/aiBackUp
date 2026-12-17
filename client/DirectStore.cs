@@ -186,7 +186,7 @@ public static partial class DirectStore {
         var scope=Locate(path);
         if(scope.Legacy||scope.Snapshot!=null||(scope.Pc!=null&&!Same(scope.Pc,Engine.ComputerFolder(scope.Root))))
             throw new IOException("Для записи выберите корневую папку хранилища. Из выбранной папки можно восстановить копию.");
-        return scope.Root;
+        return StorageLocation.WritableRoot(scope.Root);
     }
     static bool Owned(Manifest m){
         return m!=null&&Same(m.Computer,Environment.MachineName)&&String.Equals(m.OwnerSid,Sid(),StringComparison.Ordinal);

@@ -39,7 +39,13 @@ public sealed partial class MainForm {
     BackupPolicy policy;
     bool Connected {get{return policy!=null&&storageRows[settings.StorageIndex].Available;}}
     void CheckStorage(){
-        foreach(var row in storageRows)row.CheckAccess(()=>{if(Visible)RenderLocal();else RefreshStorage();});
+        foreach(var row in storageRows)row.CheckAccess(()=>{
+            if(row.Available&&row.Path!=settings.StoragePaths[row.Index]){
+                settings.StoragePaths[row.Index]=row.Path;
+                if(row.Index==settings.StorageIndex)settings.Share=row.Path;
+            }
+            if(Visible)RenderLocal();else RefreshStorage();
+        });
     }
     void RefreshStorage(){
         bool ready=!busy&&!selectingSources;
@@ -467,7 +473,8 @@ public sealed partial class MainForm {
                 Ui(()=>{if(acceptingSamples)speedButton.Sample(stage,fraction,rate);})));
             acceptingSamples=false;
             speedButton.Complete(speeds);
-            dashboardHints.SetToolTip(speedButton,"Нажмите, чтобы повторить замер");
+            dashboardHints.SetToolTip(speedButton,settings.StorageIndex==1&&StorageLocation.Kind(root)==0?
+                "Скорость работы с папкой на ПК. Нажмите, чтобы повторить замер.":"Нажмите, чтобы повторить замер");
         }catch(Exception ex){
             acceptingSamples=false;
             speedButton.Fail(ex.Message);

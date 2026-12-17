@@ -13,7 +13,8 @@ from sqlite_paths import readonly_uri
 from links import io_path
 import sidebar_spaces
 
-from discover import clean, store_installation
+from discover import clean as local_path, store_installation
+from links import clean as archive_path
 
 ATTACHMENT_PATH_FIELDS = ("path", "file_path", "filePath", "localPath", "local_path", "imagePath", "image_path")
 
@@ -31,12 +32,13 @@ def document_references(text):
             if not match:break
             path=match[2]
             after_file=True
-            if os.path.isabs(path) and Path(path).name.casefold()==match[1].casefold():
+            if os.path.isabs(archive_path(path)) and Path(archive_path(path)).name.casefold()==match[1].casefold():
                 yield offset+match.start(2),offset+match.end(2),path
         offset+=len(line)
 
 
 def catalog(home, sources, archive=None, progress=None, selected_ids=None, selected_files=None):
+    clean=archive_path if archive is not None else local_path
     home = Path(home)
     projects, chats, index = {}, {}, {}
     state_contexts={}
@@ -46,7 +48,7 @@ def catalog(home, sources, archive=None, progress=None, selected_ids=None, selec
     def project(key, name, roots):
         entry = projects.setdefault(key, {"Id": key, "Name": name or key, "Roots": []})
         for path in roots:
-            if isinstance(path, str) and os.path.isabs(path) and not store_installation(path) and clean(path) not in entry["Roots"]:
+            if isinstance(path, str) and os.path.isabs(clean(path)) and not store_installation(path) and clean(path) not in entry["Roots"]:
                 entry["Roots"].append(clean(path))
         return entry
 
@@ -75,7 +77,7 @@ def catalog(home, sources, archive=None, progress=None, selected_ids=None, selec
         if isinstance(item, dict):
             project(key, item.get("name"), item.get("rootPaths") or [])
     for root in state.get("electron-saved-workspace-roots") or []:
-        if isinstance(root,str) and os.path.isabs(root) and not any(
+        if isinstance(root,str) and os.path.isabs(clean(root)) and not any(
                 os.path.normcase(clean(root)) in {os.path.normcase(p) for p in entry["Roots"]}
                 for entry in projects.values()):
             project(root,Path(root).name or root,[root])
@@ -101,11 +103,11 @@ def catalog(home, sources, archive=None, progress=None, selected_ids=None, selec
                 yield dict(zip(fields, values))
 
     def linked_path(entry, path):
-        if isinstance(path,str) and os.path.isabs(path) and not store_installation(path):
+        if isinstance(path,str) and os.path.isabs(clean(path)) and not store_installation(path):
             entry["Paths"].add(str(Path(clean(path))))
 
     def attachment(entry,path):
-        if isinstance(path,str) and os.path.isabs(path) and not store_installation(path):
+        if isinstance(path,str) and os.path.isabs(clean(path)) and not store_installation(path):
             entry["Attachments"].add(str(Path(clean(path))))
             linked_path(entry,path)
 
@@ -216,7 +218,7 @@ def catalog(home, sources, archive=None, progress=None, selected_ids=None, selec
                             else:
                                 item.pop("SectionName",None)
                         rollout=row.get("rollout_path")
-                        if rollout and os.path.isabs(rollout):
+                        if rollout and os.path.isabs(clean(rollout)):
                             for candidate in (rollout,rollout+'.zst'):
                                 saved = Path(clean(candidate)) if archive is None else archive.saved(candidate)
                                 if saved and (saved.is_file() if archive else available_path(saved,False)):
@@ -271,7 +273,7 @@ def catalog(home, sources, archive=None, progress=None, selected_ids=None, selec
                         issues+=1
                         continue
                     item=chat(key)
-                    if isinstance(meta.get("cwd"),str) and os.path.isabs(meta["cwd"]):
+                    if isinstance(meta.get("cwd"),str) and os.path.isabs(clean(meta["cwd"])):
                         rollout_contexts.setdefault(key,set()).add(Path(clean(meta["cwd"])))
                     parent=meta.get("forked_from_id")
                     if isinstance(parent,str) and parent!=key:item["Parents"].add(parent)
@@ -391,7 +393,7 @@ def catalog(home, sources, archive=None, progress=None, selected_ids=None, selec
                     item["AttachmentMoves"]=replacements
                     for field in ("Attachments","Paths"):
                         item[field]={replacements.get(p,p) for p in item[field]}
-        elif not row.get('cwd') or not os.path.isabs(row['cwd']):
+        elif not row.get('cwd') or not os.path.isabs(clean(row['cwd'])):
             for p in previous:linked_path(item,str(p))
             if len(previous)==1:item["CurrentCwd"]=str(next(iter(previous)))
         # A desktop permission/workspace hint can be the container for every
@@ -405,7 +407,7 @@ def catalog(home, sources, archive=None, progress=None, selected_ids=None, selec
         # A paginated chat can live entirely in SQLite. Service and metadata-only
         # rows without user events may never have had a local transcript.
         expected=row.get("rollout_path")
-        if (expected and os.path.isabs(expected) and not item["Files"] and not item["Guardian"]
+        if (expected and os.path.isabs(clean(expected)) and not item["Files"] and not item["Guardian"]
                 and (row.get("history_mode")=="legacy" or not item["History"] and (row.get("has_user_event") or tid in index))):
             item["MissingRollout"]=clean(expected)
         if not item["Project"] and tid not in projectless:
@@ -442,7 +444,7 @@ def backup_workspaces(request):
     sources=[{'Role':'StateDB','Path':p} for p in request['DatabaseFolders']]
     selected=request.get('Ids')
     ids=set(selected) if selected is not None else None
-    files={Path(clean(p)) for p in request['Files']} if ids is not None and request.get('Files') is not None else None
+    files={Path(local_path(p)) for p in request['Files']} if ids is not None and request.get('Files') is not None else None
     projects,chats,_,_,_=catalog(request['Home'],sources,selected_ids=ids,selected_files=files)
     roots={p['Id']:p['Roots'] for p in projects}
     result=[]

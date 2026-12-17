@@ -120,7 +120,8 @@ class RoundTrip(unittest.TestCase):
             archive.writestr('conversations.json',json.dumps([chat]))
             archive.writestr('files/file-111-счёт.pdf',b'content')
         listing=chatgpt_import.run(dict(Zip=str(z),Mode='list'))
-        r=e.transfer(z,listing['Digest'],[listing['Chats'][0]['Key']],self.src,self.docs,silent,silent)
+        keys=[listing['Chats'][0]['Key']]
+        r=e.transfer(z,listing['Digest'],keys,self.src,self.docs,silent,silent)
         self.assertEqual(r['result']['Chats'],1)
         self.assertEqual(r['warnings'],[])
         library=lib.catalog(self.src)
@@ -153,6 +154,30 @@ class RoundTrip(unittest.TestCase):
                 self.assertIn(phrase,json.dumps(raw['turns'],ensure_ascii=False))
         next(Path(r['folder']).rglob('*.pdf')).write_bytes(b'changed')
         self.assertEqual(copy()['kind'],'incremental')
+        # Windows-style absolute paths must resolve into the new project, never the old drive.
+        if os.name=='posix':
+            point=self.base/'windows'
+            chatgpt_import.run(dict(Zip=str(z),Digest=listing['Digest'],Keys=keys,Point=str(point),Mode='prepare'))
+            def windows_path(p):
+                return 'C:'+p.replace('/','\\')
+            def rewrite(path):
+                path.write_bytes(path.read_bytes().replace(b'/AiBackUp-ChatGPT/',br'C:\\AiBackUp-ChatGPT\\'))
+            m=json.loads((point/'manifest.json').read_bytes())
+            for entry in m['Sources']:entry['Original']=windows_path(entry['Original'])
+            for entry in m['Files']:
+                f=point/entry['Path']
+                if f.suffix in ('.json','.jsonl'):
+                    rewrite(f)
+                    entry.update(Sha256=e.digest(f),Bytes=f.stat().st_size)
+                entry['Path']=entry['Path'].replace('/','\\')
+            lib.write_json(point/'manifest.json',m)
+            win=self.base/'перенос'
+            rpc(win)
+            imported=e.apply(point,win,self.docs,point,None,silent,silent)
+            self.assertFalse(imported['warnings'])
+            chat=lib.catalog(win)['Chats'][0]
+            self.assertTrue(chat['Project'])
+            self.assertTrue(next(Path(chat['CurrentCwd']).rglob('*.pdf')).read_bytes()==b'content')
 
 
 if __name__=='__main__':unittest.main(verbosity=2)

@@ -155,7 +155,7 @@ class Files:
         elif required:self.missing.add(p)
 
     def mapped(self,path):
-        if not isinstance(path,str) or not os.path.isabs(path):return path
+        if not isinstance(path,str) or not os.path.isabs(clean(path)):return path
         p=Path(clean(path))
         if p in self.embedded:return str(self.embedded[p] or p)
         for base in (p,*p.parents):
@@ -165,7 +165,7 @@ class Files:
         return path
 
     def saved_reference(self,path,tid,scopes=(),overrides=None):
-        if not os.path.isabs(path):return None
+        if not os.path.isabs(clean(path)):return None
         original=Path(clean(path))
         target=(overrides or {}).get(original) or self.images.reference(tid,scopes,original)
         if target:return str(target)
@@ -202,7 +202,7 @@ class Files:
         if not isinstance(value,str):return value
         if key in ID_FIELDS:return ids.get(value,value)
         if key in PATH_FIELDS or key in ('local_images','localimages'):
-            if not os.path.isabs(value):return value
+            if not os.path.isabs(clean(value)):return value
             # Paths inside historical tool inputs and events describe the machine at the time.
             # Durable project roots and attachment references are registered separately.
             return self.saved_reference(value,tid,scopes,overrides) or value

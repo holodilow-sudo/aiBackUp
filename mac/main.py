@@ -487,7 +487,7 @@ class Window(QWidget):
             return e.backup(e.HOME,store,choice,config,self.progress,bool(slot))
         def done(out):
             if out is None:
-                self.details('Закройте Codex. '+('Повтор через 15 секунд.' if slot else 'Затем снова запустите копирование.'))
+                self.details('Закройте Codex и ChatGPT через ⌘Q. '+('Повтор через 15 секунд.' if slot else 'Повторите копирование.'))
                 return
             if slot:
                 self.cfg['slot']=slot
@@ -542,7 +542,7 @@ class Window(QWidget):
         self.run('Читаем состав копии',read,choose,REST)
 
     def prepare(self):
-        if not system.closed():raise ValueError('Закройте Codex через ⌘Q и повторите операцию.')
+        if not system.closed():raise ValueError('Закройте Codex и ChatGPT через ⌘Q и повторите операцию.')
         e.DEFAULT_DEST.mkdir(parents=True,exist_ok=True)
         return e.DEFAULT_DEST.resolve()
 

@@ -73,8 +73,14 @@ try{
 
 def clean(path):
     if path.startswith("\\\\?\\UNC\\"):
-        return "\\\\" + path[8:]
-    return path.removeprefix("\\\\?\\")
+        path = "\\\\" + path[8:]
+    path = path.removeprefix("\\\\?\\")
+    # Foreign paths are lookup keys for the archive, never destinations on this Mac.
+    if os.name != 'nt' and (path.startswith('\\\\') or path[1:3] in (':\\', ':/')):
+        parsed=PureWindowsPath(path)
+        if parsed.is_absolute():
+            return '/.aibackup-originals/'+parsed.as_posix().replace(':','').lstrip('/')
+    return path
 
 def io_path(path):
     path = os.path.abspath(path)

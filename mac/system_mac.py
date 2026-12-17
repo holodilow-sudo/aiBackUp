@@ -40,18 +40,22 @@ def login(enable):
         ProgramArguments=['/usr/bin/open','-gj',str(bundle),'--args','--tray'])))
 
 
-def open_codex():
+def running(name):
     if sys.platform!='darwin':return False
-    return subprocess.run(['/usr/bin/pgrep','-u',str(os.getuid()),'-x','Codex'],capture_output=True,timeout=4).returncode==0
+    result=subprocess.run(['/usr/bin/pgrep','-u',str(os.getuid()),'-x',name],capture_output=True,timeout=4)
+    if result.returncode not in (0,1):
+        raise RuntimeError('Не удалось проверить, закрыт ли Codex.')
+    return result.returncode==0
 
 
 def closed(allow_quit=False):
-    if not open_codex():return True
+    if running('ChatGPT'):return False
+    if not running('Codex'):return True
     if allow_quit:
         subprocess.run(['/usr/bin/osascript','-e','tell application "Codex" to quit'],capture_output=True,timeout=35)
         for n in range(20):
             time.sleep(.5)
-            if not open_codex():return True
+            if not running('Codex'):return True
     return False
 
 
